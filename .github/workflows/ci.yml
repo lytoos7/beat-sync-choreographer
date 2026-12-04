@@ -1,0 +1,38 @@
+name: Beat-Sync Choreographer CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Optional Pillow & FFmpeg
+        run: |
+          pip install -r requirements.txt
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Run Unit Tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: End-to-End CLI & MP3 Decode Smoke Test
+        run: |
+          mkdir -p out
+          python3 examples/generate_demo_beat.py --bpm 128 --bars 12 --out out/demo_128.wav
+          ffmpeg -y -i out/demo_128.wav -b:a 192k out/demo_128.mp3
+          python3 skills/beat-sync-choreographer/scripts/choreograph.py out/demo_128.mp3 \
+            --fps 30 --preset kinetic-edit --out-dir out/exports --plot out/beat_map.png
+          python3 skills/beat-sync-choreographer/scripts/sync_lyrics.py \
+            --beats out/exports/choreography.json --lyrics examples/demo_lyrics.srt \
+            --snap beat --out out/synced.json --out-srt out/synced.srt

@@ -1,0 +1,3 @@
+# Core DSP beat/drop analysis and JSON/TS/JS/EDL/CSV export require Python 3.10+ stdlib ONLY.
+# Optional: Pillow enables --plot waveform+beat visual chart export.
+Pillow>=10.0.0

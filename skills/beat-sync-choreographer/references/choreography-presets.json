@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.2",
+  "presets": {
+    "kinetic-edit": {
+      "label": "High-Energy Reels / AMV / Fast Cut",
+      "cut_every_beats": 4,
+      "drop_cut_every_beats": 2,
+      "beat_zoom_pulse": 0.045,
+      "drop_zoom_pulse": 0.11,
+      "drop_camera_shake": 14.0,
+      "flash_on_drop": true,
+      "description": "Cuts on every bar (4 beats) during verses, doubles to half-bar (2 beats) on drops with punchy zoom pulses and camera shake."
+    },
+    "lyric-ballad": {
+      "label": "Emotional Lyric Video / Ballad",
+      "cut_every_beats": 8,
+      "drop_cut_every_beats": 4,
+      "beat_zoom_pulse": 0.018,
+      "drop_zoom_pulse": 0.045,
+      "drop_camera_shake": 3.0,
+      "flash_on_drop": false,
+      "description": "Gentle camera breathing synced to downbeats, 2-bar scene shifts in verses and 1-bar emphasis during the chorus/drop."
+    },
+    "trailer-impact": {
+      "label": "Esports / Film Trailer Impact",
+      "cut_every_beats": 4,
+      "drop_cut_every_beats": 1,
+      "beat_zoom_pulse": 0.06,
+      "drop_zoom_pulse": 0.14,
+      "drop_camera_shake": 18.0,
+      "flash_on_drop": true,
+      "description": "Rapid-fire 1-beat cuts and strong impact flashes during peak energy drops."
+    },
+    "subtle-doc": {
+      "label": "Documentary / Editorial B-Roll Rhythm",
+      "cut_every_beats": 8,
+      "drop_cut_every_beats": 8,
+      "beat_zoom_pulse": 0.012,
+      "drop_zoom_pulse": 0.025,
+      "drop_camera_shake": 0.0,
+      "flash_on_drop": false,
+      "description": "Clean 2-bar editorial cuts with no flashy strobes; ideal for voiceover documentaries with background music."
+    }
+  }
+}

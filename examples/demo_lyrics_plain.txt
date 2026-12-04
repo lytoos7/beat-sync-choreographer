@@ -1,0 +1,5 @@
+# Plain lyric lines — snapped automatically to 4/4 bars by sync_lyrics.py
+Di awal malam lampu kota mulai menyala
+Detak perlahan naik menembus sunyi
+Semua kamera berpindah tepat di ketukan
+Setiap potongan menyatu dengan energi musik
