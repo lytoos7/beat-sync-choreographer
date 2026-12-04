@@ -1,3 +1,5 @@
+<p align="center"><img src="logo.png" alt="Beat-Sync Choreographer logo" width="220"></p>
+
 # 🎵 Beat-Sync Choreographer (`v1.0.2`)
 
 > **Zero-dependency local DSP audio beat, drop, and energy analyzer for video creators & code-video engines.**  
