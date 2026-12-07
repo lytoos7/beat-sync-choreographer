@@ -46,7 +46,11 @@ def load_lyrics(path: Path) -> tuple[str, list[dict[str, Any]]]:
             m = re.search(r"(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})", tline)
             if not m:
                 continue
-            body = " ".join(re.sub(r"<[^>]+>", "", ln) for ln in lines if ln != tline and not ln.isdigit()).strip()
+            body = " ".join(
+                re.sub(r"<[^>]+>", "", ln)
+                for i, ln in enumerate(lines)
+                if ln != tline and not (i == 0 and ln.isdigit())  # drop only the SRT cue index, never numeric lyrics
+            ).strip()
             if body:
                 items.append({"start_s": parse_srt_time(m.group(1)), "end_s": parse_srt_time(m.group(2)), "text": body})
         return "srt", items
@@ -100,31 +104,53 @@ def snap_lyrics_to_beats(
             delta = nearest["time_s"] - orig_st
             snapped_st = nearest["time_s"] if abs(delta) <= max_shift_s else orig_st
             snapped_en = max(snapped_st + 0.35, orig_en + (delta if abs(delta) <= max_shift_s else 0.0))
+            if snapped_st >= dur:  # cue starts past the end of the track: clamp into the final 0.35s
+                snapped_st = max(0.0, dur - 0.35)
+            end_s = min(dur, snapped_en)
+            if end_s <= snapped_st:
+                end_s = min(dur, snapped_st + 0.35) if snapped_st + 0.35 <= dur else round(snapped_st + 0.35, 3)
             synced.append({
                 "index": idx + 1,
                 "text": item["text"],
                 "original_start_s": round(orig_st, 3),
                 "start_s": round(snapped_st, 3),
-                "end_s": round(min(dur, snapped_en), 3),
+                "end_s": round(end_s, 3),
                 "start_frame": int(round(snapped_st * fps)),
-                "end_frame": int(round(min(dur, snapped_en) * fps)),
+                "end_frame": int(round(end_s * fps)),
                 "snap_delta_ms": round((snapped_st - orig_st) * 1000.0, 1),
                 "snapped": abs(delta) <= max_shift_s,
                 "bar": nearest.get("bar", 1),
                 "section": nearest.get("section", "calm"),
             })
-        # Prevent overlaps after snapping
+        # Prevent overlaps after snapping, including two cues snapped to the same beat
         for i in range(1, len(synced)):
-            if synced[i]["start_s"] < synced[i - 1]["end_s"]:
-                synced[i - 1]["end_s"] = round(max(synced[i - 1]["start_s"] + 0.2, synced[i]["start_s"] - 0.03), 3)
-                synced[i - 1]["end_frame"] = int(round(synced[i - 1]["end_s"] * fps))
+            prev, cur = synced[i - 1], synced[i]
+            if cur["start_s"] < prev["end_s"]:
+                trimmed = round(cur["start_s"] - 0.03, 3)
+                if trimmed > prev["start_s"]:
+                    prev["end_s"] = trimmed
+                else:
+                    # Same beat: give the previous cue a minimal 0.05s and push this cue after it
+                    prev["end_s"] = round(prev["start_s"] + 0.05, 3)
+                    cur["start_s"] = round(prev["end_s"] + 0.01, 3)
+                    cur["end_s"] = round(max(cur["end_s"], cur["start_s"] + 0.2), 3)
+                    cur["start_frame"] = int(round(cur["start_s"] * fps))
+                    cur["end_frame"] = int(round(cur["end_s"] * fps))
+                prev["end_frame"] = int(round(prev["end_s"] * fps))
     else:
-        # Plain text: place lines rhythmically across downbeats / bars
-        downbeats = [b for b in beats if b.get("is_downbeat")] or beats
-        step = max(1, int(bars_per_line))
-        slots = downbeats[::step]
+        # Plain text: place lines rhythmically on the requested snap grid.
+        # One bar spans 1 downbeat slot, `bpb` beat slots, or `2*bpb` half-beat slots.
+        bpb = max((int(b.get("beat_in_bar", 1)) for b in beats), default=4)
+        slots_per_bar = {"downbeat": 1, "beat": bpb, "half-beat": 2 * bpb}.get(snap, 1)
+        step = max(1, int(bars_per_line)) * slots_per_bar
+        slots = grid[::step]
         for idx, item in enumerate(lyrics):
             if idx >= len(slots):
+                print(
+                    f"Warning: {len(lyrics) - idx} lyric line(s) did not fit the track's bars and were not placed "
+                    f"(first unplaced: {item['text']!r}). Reduce --bars-per-line or split the lyrics.",
+                    file=sys.stderr,
+                )
                 break
             st_s = slots[idx]["time_s"]
             en_s = slots[idx + 1]["time_s"] - 0.04 if idx + 1 < len(slots) else dur
@@ -168,7 +194,11 @@ def main():
 
     choreo = json.loads(beats_p.read_text(encoding="utf-8"))
     mode, lyrics = load_lyrics(lyrics_p)
-    synced = snap_lyrics_to_beats(choreo, mode, lyrics, snap=args.snap, max_shift_s=args.max_shift, bars_per_line=args.bars_per_line)
+    try:
+        synced = snap_lyrics_to_beats(choreo, mode, lyrics, snap=args.snap, max_shift_s=args.max_shift, bars_per_line=args.bars_per_line)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(2)
 
     out_p = Path(args.out)
     out_p.parent.mkdir(parents=True, exist_ok=True)

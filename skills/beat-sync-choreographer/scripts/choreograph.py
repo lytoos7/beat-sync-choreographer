@@ -12,15 +12,26 @@ import sys
 import time
 from pathlib import Path
 
-from beat_analyzer import ANALYSIS_SR, analyze_audio, load_audio_mono, load_presets
-from exporters import (
-    export_csv,
-    export_edl,
-    export_gsap_js,
-    export_json,
-    export_remotion_ts,
-    export_waveform_plot,
-)
+try:
+    from beat_analyzer import ANALYSIS_SR, analyze_audio, load_audio_mono, load_presets
+    from exporters import (
+        export_csv,
+        export_edl,
+        export_gsap_js,
+        export_json,
+        export_remotion_ts,
+        export_waveform_plot,
+    )
+except ImportError:  # installed as the `beat_sync_choreographer` package
+    from .beat_analyzer import ANALYSIS_SR, analyze_audio, load_audio_mono, load_presets
+    from .exporters import (
+        export_csv,
+        export_edl,
+        export_gsap_js,
+        export_json,
+        export_remotion_ts,
+        export_waveform_plot,
+    )
 
 SUPPORTED_FORMATS = {"json", "remotion", "gsap", "edl", "csv"}
 
@@ -58,6 +69,8 @@ def main():
     parser.add_argument("--min-bpm", type=float, default=65.0, help="Minimum BPM search bound (default: 65)")
     parser.add_argument("--max-bpm", type=float, default=180.0, help="Maximum BPM search bound (default: 180)")
     parser.add_argument("--bpm-override", type=float, default=None, help="Lock tempo explicitly (overrides auto BPM estimation)")
+    parser.add_argument("--start-tc", default="00:00:00:00", metavar="HH:MM:SS:FF",
+                        help="Timeline start timecode added to EDL events (default: 00:00:00:00; use 01:00:00:00 for default DaVinci Resolve timelines)")
     parser.add_argument("--plot", metavar="OUT_PNG", help="Export visual waveform + beats + drops chart PNG (requires Pillow)")
     parser.add_argument("--doctor", action="store_true", help="Check local dependencies (Python, Pillow, FFmpeg)")
     args = parser.parse_args()
@@ -71,6 +84,17 @@ def main():
 
     if not args.audio:
         parser.error("Provide an audio file path (or run --doctor).")
+
+    if args.fps <= 0:
+        parser.error(f"--fps must be greater than 0 (got {args.fps}).")
+    if args.min_bpm <= 0:
+        parser.error(f"--min-bpm must be greater than 0 (got {args.min_bpm}).")
+    if args.max_bpm <= 0:
+        parser.error(f"--max-bpm must be greater than 0 (got {args.max_bpm}).")
+    if args.min_bpm >= args.max_bpm:
+        parser.error(f"--min-bpm ({args.min_bpm}) must be lower than --max-bpm ({args.max_bpm}).")
+    if args.bpm_override is not None and args.bpm_override <= 0:
+        parser.error(f"--bpm-override must be greater than 0 (got {args.bpm_override}).")
 
     req_formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
     unknown = [f for f in req_formats if f not in SUPPORTED_FORMATS]
@@ -111,7 +135,10 @@ def main():
         exported.append(str(p))
     if "edl" in req_formats:
         p = out_dir / "markers.edl"
-        export_edl(analysis, p)
+        try:
+            export_edl(analysis, p, start_tc=args.start_tc)
+        except ValueError as exc:
+            parser.error(str(exc))
         exported.append(str(p))
     if "csv" in req_formats:
         p = out_dir / "markers.csv"
@@ -119,10 +146,13 @@ def main():
         exported.append(str(p))
 
     if args.plot:
-        samples, _, _ = load_audio_mono(audio_path, target_sr=ANALYSIS_SR)
         plot_p = Path(args.plot)
-        export_waveform_plot(samples, analysis, plot_p)
-        exported.append(str(plot_p))
+        try:
+            samples, _, _ = load_audio_mono(audio_path, target_sr=ANALYSIS_SR)
+            export_waveform_plot(samples, analysis, plot_p)
+            exported.append(str(plot_p))
+        except (RuntimeError, ValueError, FileNotFoundError) as exc:
+            print(f"Warning: skipped --plot chart: {exc}", file=sys.stderr)
 
     m = analysis["meta"]
     print(f"# Beat-Sync Choreographer v{analysis['version']} — {m['source_file']}")

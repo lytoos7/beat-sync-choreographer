@@ -13,7 +13,7 @@ Packaged in the open `SKILL.md` format for **Gemini**, **Claude**, and **Muse AI
 
 ## Why Beat-Sync Choreographer?
 
-LLMs cannot hear exact millisecond drum hits from an audio file, and syncing cuts, zoom pulses, or lyric entrances by hand in an NLE is tedious. **Beat-Sync Choreographer** solves this locally in under a second:
+LLMs cannot hear exact millisecond drum hits from an audio file, and syncing cuts, zoom pulses, or lyric entrances by hand in an NLE is tedious. **Beat-Sync Choreographer** solves this locally — in under a second for short clips like the bundled 22-second demo; a full-length 3–5 minute song typically takes a few seconds, since the zero-dependency DSP runs in pure Python:
 
 - **Zero-Dependency Local DSP (`beat_analyzer.py`):** Reads uncompressed `.wav` files natively with Python 3.10+ stdlib only (8/16/24/32-bit, mono/stereo) and decodes `.mp3`, `.m4a`, `.aac`, `.flac`, `.ogg`, and `.mp4` automatically when `ffmpeg` is on PATH.
 - **High-Precision Dual-Band Onset & Adaptive Beat Tracking:** Uses a 23.2ms causal RMS window at 5.8ms hop resolution (`172.3 Hz`), automatic **octave disambiguation** (prevents acoustic 8th-note double-time traps), an **adaptive phase-locked loop (PLL)** beat tracker (tracks gentle ±3–5% human tempo breathing without ghost beats), and configurable meter (`--beats-per-bar 3|4|6`).
@@ -22,8 +22,8 @@ LLMs cannot hear exact millisecond drum hits from an audio file, and syncing cut
   - `choreography.json` — full beat, drop, section, energy curve, and camera cue timeline.
   - `beatMap.ts` — typed **Remotion** module with `BEATS`, `DROPS`, `CUT_FRAMES`, `getBeatPulse(frame)`, and `getDropImpact(frame)`.
   - `beatTimeline.js` — **GSAP / HyperFrames** ES module with `applyBeatChoreography(tl, handlers)`.
-  - `markers.edl` — standard CMX 3600 EDL with SMPTE `HH:MM:SS:FF` timecodes and Resolve color tags.
-  - `markers.csv` — DaVinci Resolve & Premiere Pro marker spreadsheet.
+  - `markers.edl` — standard CMX 3600 EDL with SMPTE `HH:MM:SS:FF` timecodes and Resolve color tags (importable into DaVinci Resolve; use `--start-tc 01:00:00:00` to match Resolve's default timeline start).
+  - `markers.csv` — marker spreadsheet for review or manual marker entry. Neither Resolve nor Premiere Pro imports CSV files as timeline markers natively.
 - **Beat-Snapped Lyric Synchronizer (`sync_lyrics.py`):** Snaps `.srt` timestamps to the nearest beat, half-beat, or downbeat — or distributes plain-text lyrics across musical bars.
 
 ---
@@ -40,7 +40,7 @@ pip install -r requirements.txt   # Optional: Pillow for `--plot` waveform chart
 *(Optional: install `ffmpeg` on your PATH to decode `.mp3`, `.m4a`, `.mp4`, `.flac`, or `.ogg` directly.)*
 
 ### 2. Install as an Agent Skill
-Copy `skills/beat-sync-choreographer/` into your agent's skills directory:
+Copy `skills/beat-sync-choreographer/` into your agent's skills directory. Every command in `SKILL.md` is written relative to that skill folder itself (`scripts/...`), so run them from inside the installed folder:
 - **Gemini / Gemini CLI:** `.gemini/skills/beat-sync-choreographer/` or `~/.gemini/skills/beat-sync-choreographer/`
 - **Claude Code:** `.claude/skills/beat-sync-choreographer/` or `~/.claude/skills/beat-sync-choreographer/`
 - **Muse AI / Open Agent Standard:** `.agents/skills/beat-sync-choreographer/`
@@ -91,4 +91,4 @@ python3 skills/beat-sync-choreographer/scripts/sync_lyrics.py \
 
 ## Changelog & License
 
-See [CHANGELOG.md](CHANGELOG.md). Licensed under the [MIT License](LICENSE).
+See [CHANGELOG.md](CHANGELOG.md). Licensed under the Lytoos commercial license in [LICENSE](LICENSE) — the exported choreography, timelines, markers, and videos you create with it are fully yours to monetize.

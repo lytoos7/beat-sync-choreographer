@@ -9,3 +9,7 @@ out/
 *.wav
 *.mp3
 !examples/assets/*.png
+
+.pytest_cache/
+build/
+*.egg-info/

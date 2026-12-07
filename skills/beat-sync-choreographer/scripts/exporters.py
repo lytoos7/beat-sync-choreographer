@@ -139,8 +139,23 @@ export function getDropImpact(frame: number, decayFrames = Math.max(8, Math.roun
 }}
 
 /**
- * Returns the active section label ("calm" | "build" | "drop" | "outro") at `frame`.
+ * Returns the active section label
+ * ("calm" | "build" | "drop" | "outro" | "steady" | "silence") at `frame`.
+ * Falls back to "calm" when no section covers the frame.
  */
+/**
+ * Returns the last choreography cue scheduled at or before `frame`,
+ * or null when no cue has fired yet.
+ */
+export function getActiveCue(frame: number): ChoreographyCue | null {{
+  let active: ChoreographyCue | null = null;
+  for (const c of CUES) {{
+    if (c.frame <= frame) active = c;
+    else break;
+  }}
+  return active;
+}}
+
 export function getActiveSection(frame: number): string {{
   for (const s of SECTIONS) {{
     if (frame >= s.start_frame && frame <= s.end_frame) return s.label;
@@ -173,11 +188,16 @@ export function applyBeatChoreography(tl, handlers = {{}}) {{
   const {{ onDrop, onCut, onZoomPulse, onBeat }} = handlers;
 
   for (const cue of CUES) {{
+    // Handlers are independent, not exclusive: a drop_impact cue also carries
+    // cut=true, so it must fire onDrop AND onCut. onZoomPulse fires only for
+    // cues whose action is exactly "zoom_pulse".
     if (cue.action === "drop_impact" && typeof onDrop === "function") {{
       tl.call(onDrop, [cue], cue.time_s);
-    }} else if (cue.cut && typeof onCut === "function") {{
+    }}
+    if (cue.cut && typeof onCut === "function") {{
       tl.call(onCut, [cue], cue.time_s);
-    }} else if (typeof onZoomPulse === "function") {{
+    }}
+    if (cue.action === "zoom_pulse" && typeof onZoomPulse === "function") {{
       tl.call(onZoomPulse, [cue], cue.time_s);
     }}
   }}
@@ -194,10 +214,31 @@ export function applyBeatChoreography(tl, handlers = {{}}) {{
     out_path.write_text(js, encoding="utf-8")
 
 
-def export_edl(analysis: dict[str, Any], out_path: Path):
-    """Export CMX 3600 EDL with SMPTE timecodes & Resolve-compatible marker comments."""
+def smpte_to_seconds(tc: str, fps: float = 30.0) -> float:
+    """Parse an HH:MM:SS:FF SMPTE timecode string into seconds."""
+    parts = tc.strip().replace(";", ":").split(":")
+    if len(parts) != 4:
+        raise ValueError(f"Invalid SMPTE timecode '{tc}' (expected HH:MM:SS:FF).")
+    try:
+        hh, mm, ss, ff = (int(x) for x in parts)
+    except ValueError as exc:
+        raise ValueError(f"Invalid SMPTE timecode '{tc}' (expected HH:MM:SS:FF).") from exc
+    fps_i = max(1, int(round(fps)))
+    if mm >= 60 or ss >= 60 or ff >= fps_i or min(hh, mm, ss, ff) < 0:
+        raise ValueError(f"Invalid SMPTE timecode '{tc}' for fps={fps}.")
+    return hh * 3600.0 + mm * 60.0 + ss + ff / float(fps_i)
+
+
+def export_edl(analysis: dict[str, Any], out_path: Path, start_tc: str = "00:00:00:00"):
+    """Export CMX 3600 EDL with SMPTE timecodes & Resolve-compatible marker comments.
+
+    `start_tc` shifts every event by the timeline start timecode (DaVinci
+    Resolve timelines default to 01:00:00:00; pass --start-tc 01:00:00:00 so
+    imported markers land on the timeline instead of an hour early).
+    """
     m = analysis["meta"]
     fps = float(m["fps"])
+    tc_offset = smpte_to_seconds(start_tc, fps=fps)
     title = Path(m["source_file"]).stem.upper()[:40]
     lines = [
         f"TITLE: {title}_BEAT_MARKERS",
@@ -206,8 +247,8 @@ def export_edl(analysis: dict[str, Any], out_path: Path):
     ]
     event_num = 1
     for cue in analysis["cues"]:
-        tc_in = seconds_to_smpte(cue["time_s"], fps=fps)
-        tc_out = seconds_to_smpte(cue["time_s"] + (1.0 / max(1.0, fps)), fps=fps)
+        tc_in = seconds_to_smpte(cue["time_s"] + tc_offset, fps=fps)
+        tc_out = seconds_to_smpte(cue["time_s"] + tc_offset + (1.0 / max(1.0, fps)), fps=fps)
         color = "ResolveColorRed" if cue["action"] == "drop_impact" else ("ResolveColorYellow" if cue.get("cut") else "ResolveColorBlue")
         label = cue["note"].replace("|", "-")
         lines.append(f"{event_num:03d}  001      V     C        {tc_in} {tc_out} {tc_in} {tc_out}")

@@ -5,6 +5,24 @@ All notable changes to `beat-sync-choreographer` will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **License:** Replaced the MIT license with the Lytoos commercial license (`LICENSE`, `pyproject.toml`, `README.md`); exported artifacts and videos remain fully owned by the buyer.
+- **Installed Skill Paths (`SKILL.md`):** Commands now use paths relative to the skill folder itself (`scripts/...`) with an explicit `cd` note, instead of repo-root paths that broke after installation.
+- **EDL Start Timecode (`exporters.py`, `choreograph.py`):** New `--start-tc HH:MM:SS:FF` option shifts EDL events to match the target timeline start (e.g. Resolve's default `01:00:00:00`). Docs now state honestly that CSV files are not natively importable as timeline markers in Resolve or Premiere Pro.
+- **Quick Start Without Pillow (`choreograph.py`):** The `--plot` step is wrapped in error handling — a missing Pillow now prints a friendly warning and the other exports still complete, instead of an unhandled traceback.
+- **GSAP Routing (`exporters.py`):** `applyBeatChoreography` handlers are no longer an exclusive if/else chain — a `drop_impact` cue fires both `onDrop` and `onCut`, and `onZoomPulse` fires only for cues whose action is exactly `zoom_pulse`.
+- **Schema Docs (`output-formats.md`):** Corrected to the real schema — cue property `zoom_pulse`, key `energy_curve_10hz` (fixed 10 Hz sampling), and CSV column `Intensity`. `getActiveCue(frame)` is now actually exported by `beatMap.ts`, as documented.
+- **Non-4/4 Cut Scaling (`beat_analyzer.py`):** Preset cut intervals are scaled proportionally and snapped to bar-aligned intervals (a divisor or multiple of the beats-per-bar) for every preset, not only when the value equals 4.
+- **32-bit Float WAV (`beat_analyzer.py`):** IEEE float WAV files (format tag 3, including WAVE_FORMAT_EXTENSIBLE) are decoded manually, with an FFmpeg fallback, instead of failing in the stdlib `wave` module.
+- **Installable Package (`pyproject.toml`):** Added `[build-system]`, package discovery for the scripts package, and `choreograph` / `sync-lyrics` console entry points.
+- **CLI & Lyric-Sync Robustness (`sync_lyrics.py`, `choreograph.py`, `beat_analyzer.py`):** Numeric lyric lines (e.g. "1999") are no longer deleted from SRT cues; plain-text lyrics honor `--snap`; overflow lyric lines print a warning instead of being silently dropped; cues starting past the track end are clamped and same-beat overlaps are resolved; silent-track sync and invalid `--fps` / `--min-bpm` / `--max-bpm` values fail with clear errors instead of tracebacks or `ZeroDivisionError`.
+- **Speed Claim (`README.md`):** "Under a second" is now qualified to short demo clips; full-length songs take a few seconds in pure Python.
+
+### Added
+- **Regression Tests (`tests/test_beat_sync.py`):** 32-bit float WAV (44.1 kHz stereo) decoding and analysis, 44.1 kHz stereo PCM analysis, numeric-lyric preservation, silent-track sync error handling, `--fps 0` validation, `--start-tc` EDL shifting, and GSAP/`getActiveCue` exporter checks.
+
 ## [1.0.2] - 2026-12-04
 
 ### Added

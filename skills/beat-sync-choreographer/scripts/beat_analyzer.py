@@ -13,12 +13,15 @@ from array import array
 import json
 import math
 import shutil
+import struct
 import subprocess
 import wave
 from pathlib import Path
 from typing import Any
 
-PRESETS_PATH = Path(__file__).resolve().parent.parent / "references" / "choreography-presets.json"
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+PRESETS_PATH = _SCRIPTS_DIR.parent / "references" / "choreography-presets.json"
+_BUNDLED_PRESETS_PATH = _SCRIPTS_DIR / "choreography-presets.json"
 ANALYSIS_SR = 22050
 WIN_SIZE = 512  # ~23.2ms overlapping RMS window (eliminates low-frequency bass/pad aliasing)
 HOP_SIZE = 128  # ~5.805ms hop at 22050Hz (172.27 envelope frames/sec) for high-tempo precision
@@ -26,6 +29,8 @@ SILENCE_RMS_THRESHOLD = 0.0025  # ~ -52 dBFS
 
 
 def load_presets(path: Path = PRESETS_PATH) -> dict[str, dict[str, Any]]:
+    if not path.exists() and _BUNDLED_PRESETS_PATH.exists():
+        path = _BUNDLED_PRESETS_PATH
     data = json.loads(path.read_text(encoding="utf-8"))
     return data["presets"]
 
@@ -48,6 +53,82 @@ def _downsample_linear(samples: list[float], src_sr: int, dst_sr: int) -> list[f
     return out
 
 
+def _load_wav_float_mono(path: Path, target_sr: int = ANALYSIS_SR) -> tuple[list[float], int, float]:
+    """Decode a WAV file the stdlib `wave` module rejects (e.g. IEEE float, format tag 3).
+
+    Parses the RIFF chunks manually and decodes 32/64-bit IEEE float samples
+    (including WAVE_FORMAT_EXTENSIBLE files whose SubFormat is float).
+    """
+    raw_file = path.read_bytes()
+    if len(raw_file) < 44 or raw_file[0:4] != b"RIFF" or raw_file[8:12] != b"WAVE":
+        raise ValueError(f"Unsupported or corrupt WAV file '{path}': not a RIFF/WAVE file.")
+    fmt: tuple[int, int, int, int] | None = None
+    data: bytes | None = None
+    off = 12
+    while off + 8 <= len(raw_file):
+        chunk_id = raw_file[off:off + 4]
+        chunk_size = struct.unpack_from("<I", raw_file, off + 4)[0]
+        body = raw_file[off + 8:off + 8 + chunk_size]
+        if chunk_id == b"fmt " and len(body) >= 16:
+            tag, channels, src_sr, _br, _ba, bits = struct.unpack_from("<HHIIHH", body, 0)
+            if tag == 0xFFFE and len(body) >= 40:  # WAVE_FORMAT_EXTENSIBLE: real tag is in SubFormat GUID
+                tag = struct.unpack_from("<H", body, 24)[0]
+            fmt = (tag, channels, src_sr, bits)
+        elif chunk_id == b"data":
+            data = body
+        off += 8 + chunk_size + (chunk_size % 2)
+    if fmt is None or data is None:
+        raise ValueError(f"Unsupported or corrupt WAV file '{path}': missing fmt/data chunk.")
+    tag, n_channels, src_sr, bits = fmt
+    if tag != 3:
+        raise ValueError(f"Unsupported WAV audio format tag {tag} in '{path}' (only PCM via `wave` or IEEE float).")
+    if src_sr <= 0 or n_channels <= 0:
+        raise ValueError(f"Unsupported or corrupt WAV file '{path}': bad sample rate/channel count.")
+    if bits == 32:
+        arr = array("f")
+    elif bits == 64:
+        arr = array("d")
+    else:
+        raise ValueError(f"Unsupported IEEE float WAV bit depth: {bits}-bit.")
+    item = arr.itemsize
+    n_vals = (len(data) // item // n_channels) * n_channels
+    arr.frombytes(data[:n_vals * item])
+    if n_channels == 1:
+        mono = [float(v) for v in arr]
+    else:
+        mono = [sum(arr[i:i + n_channels]) / n_channels for i in range(0, len(arr) - n_channels + 1, n_channels)]
+    if not mono:
+        raise ValueError(f"WAV file '{path}' contains zero audio frames.")
+    duration_s = (len(arr) / n_channels) / float(src_sr)
+    if src_sr != target_sr:
+        mono = _downsample_linear(mono, src_sr, target_sr)
+    return mono, target_sr, duration_s
+
+
+def _decode_via_ffmpeg(path: Path, target_sr: int) -> tuple[list[float], int, float]:
+    """Decode any audio file to mono float samples through FFmpeg's PCM pipe."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError(
+            f"FFmpeg is required to decode '{path.suffix}' files. "
+            "Install FFmpeg on PATH or convert your audio to uncompressed .wav."
+        )
+    proc = subprocess.run(
+        [ffmpeg, "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(target_sr), "-f", "s16le", "pipe:1"],
+        capture_output=True,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        err = proc.stderr.decode("utf-8", errors="ignore").strip()
+        raise RuntimeError(f"FFmpeg failed to decode '{path}': {err or 'empty output'}")
+    arr = array("h")
+    arr.frombytes(proc.stdout[: (len(proc.stdout) // 2) * 2])
+    if not arr:
+        raise ValueError(f"No audio samples decoded from '{path}'.")
+    inv = 1.0 / 32768.0
+    mono = [v * inv for v in arr]
+    return mono, target_sr, len(mono) / float(target_sr)
+
+
 def load_wav_mono(path: Path, target_sr: int = ANALYSIS_SR) -> tuple[list[float], int, float]:
     """Read uncompressed PCM WAV natively using Python stdlib only."""
     try:
@@ -58,7 +139,16 @@ def load_wav_mono(path: Path, target_sr: int = ANALYSIS_SR) -> tuple[list[float]
             n_frames = wf.getnframes()
             raw = wf.readframes(n_frames)
     except wave.Error as exc:
-        raise ValueError(f"Unsupported or corrupt WAV file '{path}': {exc}") from exc
+        # IEEE float WAVs (format tag 3, common DAW/NLE export) are rejected by
+        # the stdlib wave module: decode them manually, then via FFmpeg.
+        try:
+            return _load_wav_float_mono(path, target_sr=target_sr)
+        except ValueError:
+            pass
+        try:
+            return _decode_via_ffmpeg(path, target_sr)
+        except RuntimeError:
+            raise ValueError(f"Unsupported or corrupt WAV file '{path}': {exc}") from exc
 
     if n_frames == 0 or src_sr <= 0:
         raise ValueError(f"WAV file '{path}' contains zero audio frames.")
@@ -115,34 +205,7 @@ def load_audio_mono(path: Path, target_sr: int = ANALYSIS_SR) -> tuple[list[floa
     if path.suffix.lower() == ".wav":
         return load_wav_mono(path, target_sr=target_sr)
 
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        raise RuntimeError(
-            f"FFmpeg is required to decode '{path.suffix}' files. "
-            "Install FFmpeg on PATH or convert your audio to uncompressed .wav."
-        )
-
-    proc = subprocess.run(
-        [
-            ffmpeg, "-v", "error", "-i", str(path),
-            "-vn", "-ac", "1", "-ar", str(target_sr), "-f", "s16le", "pipe:1",
-        ],
-        capture_output=True,
-    )
-    if proc.returncode != 0 or not proc.stdout:
-        err = proc.stderr.decode("utf-8", errors="ignore").strip()
-        raise RuntimeError(f"FFmpeg failed to decode '{path}': {err or 'empty output'}")
-
-    arr = array("h")
-    n_even = (len(proc.stdout) // 2) * 2
-    arr.frombytes(proc.stdout[:n_even])
-    if not arr:
-        raise ValueError(f"No audio samples decoded from '{path}'.")
-
-    inv = 1.0 / 32768.0
-    mono = [s * inv for s in arr]
-    duration_s = len(mono) / float(target_sr)
-    return mono, target_sr, duration_s
+    return _decode_via_ffmpeg(path, target_sr)
 
 
 def compute_dual_band_envelopes(
@@ -407,6 +470,10 @@ def estimate_bpm(
     Estimate tempo (BPM), confidence (0..1), and whether octave disambiguation fired.
     Uses lag autocorrelation with sub-frame parabolic interpolation and octave disambiguation.
     """
+    if min_bpm <= 0 or max_bpm <= 0:
+        raise ValueError(f"BPM bounds must be positive (got min_bpm={min_bpm}, max_bpm={max_bpm}).")
+    if min_bpm >= max_bpm:
+        raise ValueError(f"min_bpm ({min_bpm}) must be lower than max_bpm ({max_bpm}).")
     n = len(onset)
     if n < 30:
         return 120.0, 0.0, False
@@ -748,12 +815,19 @@ def build_choreography_cues(
     drop_indices = {d["beat_index"] for d in drops}
     bpb = max(2, int(beats_per_bar))
 
-    # Scale bar-based presets cleanly if meter is not 4/4 (e.g., 3/4 waltz)
-    base_cut = int(p["cut_every_beats"])
-    drop_cut = int(p["drop_cut_every_beats"])
-    if bpb != 4:
-        base_cut = bpb if base_cut == 4 else (bpb * 2 if base_cut == 8 else base_cut)
-        drop_cut = bpb if drop_cut == 4 else drop_cut
+    # Scale bar-based presets proportionally for non-4/4 meters (e.g. 3/4 waltz),
+    # then snap to a bar-aligned interval (a divisor or a multiple of beats_per_bar)
+    # so cuts always land on downbeats in any meter, for every preset value.
+    def _scale_cut(value: int) -> int:
+        if bpb == 4:
+            return max(1, int(value))
+        scaled = value * bpb / 4.0
+        candidates = {d for d in range(1, bpb + 1) if bpb % d == 0}
+        candidates |= {bpb * k for k in range(1, 9)}
+        return max(1, min(candidates, key=lambda c: (abs(c - scaled), -c)))
+
+    base_cut = _scale_cut(int(p["cut_every_beats"]))
+    drop_cut = _scale_cut(int(p["drop_cut_every_beats"]))
 
     cues: list[dict[str, Any]] = []
     for b in beats:
@@ -814,6 +888,14 @@ def analyze_audio(
     beats_per_bar: int = 4,
 ) -> dict[str, Any]:
     """Full end-to-end DSP beat, drop, section, and choreography analysis."""
+    if fps <= 0:
+        raise ValueError(f"fps must be positive (got {fps}).")
+    if min_bpm <= 0 or max_bpm <= 0:
+        raise ValueError(f"BPM bounds must be positive (got min_bpm={min_bpm}, max_bpm={max_bpm}).")
+    if min_bpm >= max_bpm:
+        raise ValueError(f"min_bpm ({min_bpm}) must be lower than max_bpm ({max_bpm}).")
+    if bpm_override is not None and bpm_override <= 0:
+        raise ValueError(f"bpm_override must be positive (got {bpm_override}).")
     samples, sr, duration_s = load_audio_mono(audio_path, target_sr=ANALYSIS_SR)
     envs = compute_dual_band_envelopes(samples, sr=sr, hop=HOP_SIZE)
     total_frames = int(round(duration_s * fps))

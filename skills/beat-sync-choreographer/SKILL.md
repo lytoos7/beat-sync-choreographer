@@ -5,17 +5,19 @@ description: Analyzes audio tracks (.wav natively without FFmpeg; .mp3/.m4a/.mp4
 
 # Beat-Sync Choreographer (Local DSP Audio-to-Timeline Compiler)
 
+> **Paths in this file are relative to this skill's own folder** (the folder containing this `SKILL.md`). Run the commands below from inside that folder — `cd` into it first — or replace `scripts/...` with the full path to this skill folder on your machine. Do not prefix them with `skills/beat-sync-choreographer/`; that prefix only exists in the source repository layout.
+
 Convert rhythmic music files into **frame-accurate, deterministic video choreography** locally — zero paid APIs, zero heavy ML downloads (`librosa`/`torch` not required).
 
 ## Workflow
 
 1. **Check environment (optional):**
    ```bash
-   python3 skills/beat-sync-choreographer/scripts/choreograph.py --doctor
+   python3 scripts/choreograph.py --doctor
    ```
 2. **Analyze the audio track & export target formats:**
    ```bash
-   python3 skills/beat-sync-choreographer/scripts/choreograph.py track.mp3 \
+   python3 scripts/choreograph.py track.mp3 \
      --fps 30 \
      --preset kinetic-edit \
      --beats-per-bar 4 \
@@ -29,7 +31,7 @@ Convert rhythmic music files into **frame-accurate, deterministic video choreogr
    - Automatic octave disambiguation catches clean 8th-note double-time patterns, while dense vocal/reverb mixes can still lock to double-time with low `bpm_confidence` (`< 0.35`); when warned by the CLI, pass `--bpm-override <BPM>`.
 3. **Optional — Snap lyrics or `.srt` cues to the musical grid:**
    ```bash
-   python3 skills/beat-sync-choreographer/scripts/sync_lyrics.py \
+   python3 scripts/sync_lyrics.py \
      --beats out/choreography.json \
      --lyrics lyrics.srt \
      --snap beat \
@@ -39,7 +41,8 @@ Convert rhythmic music files into **frame-accurate, deterministic video choreogr
 4. **Apply the exported artifacts to the user's pipeline:**
    - **Remotion:** Import `BEATS`, `DROPS`, `CUT_FRAMES`, and `getBeatPulse(frame)` from `out/beatMap.ts`.
    - **GSAP / HyperFrames:** Import `applyBeatChoreography(tl, handlers)` from `out/beatTimeline.js`.
-   - **DaVinci Resolve / Premiere Pro:** Import `out/markers.edl` or `out/markers.csv` directly as timeline markers.
+   - **DaVinci Resolve:** Import `out/markers.edl` as an EDL; its Resolve color comments become timeline markers. Set your timeline start timecode to `00:00:00:00`, or regenerate with `--start-tc 01:00:00:00` to match Resolve's default timeline start.
+   - **Premiere Pro:** Neither Premiere Pro nor Resolve imports `.csv` files as timeline markers natively — `out/markers.csv` is a spreadsheet for review/manual marker entry (or third-party marker tools), not a direct marker import. The EDL's Resolve color comments are not parsed as markers by Premiere Pro.
 
 ## Choreography Presets (`references/choreography-presets.json`)
 

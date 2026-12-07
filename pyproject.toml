@@ -1,11 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "beat-sync-choreographer"
 version = "1.0.2"
 description = "Zero-dependency local DSP audio beat, drop, and energy analyzer that compiles music tracks into frame-accurate video choreography (Remotion, GSAP, EDL, Resolve/Premiere CSV, JSON)."
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "Proprietary" }
 requires-python = ">=3.10"
 keywords = ["agent-skills", "beat-detection", "dsp", "remotion", "gsap", "edl", "davinci-resolve", "premiere-pro", "lyric-video", "music-video"]
 
 [project.optional-dependencies]
 plot = ["Pillow>=10.0.0"]
+
+[project.scripts]
+choreograph = "beat_sync_choreographer.choreograph:main"
+sync-lyrics = "beat_sync_choreographer.sync_lyrics:main"
+
+[tool.setuptools]
+package-dir = { "beat_sync_choreographer" = "skills/beat-sync-choreographer/scripts" }
+packages = ["beat_sync_choreographer"]
+
+[tool.setuptools.package-data]
+beat_sync_choreographer = ["choreography-presets.json"]

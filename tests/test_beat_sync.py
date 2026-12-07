@@ -351,5 +351,141 @@ class TestLyricSynchronizer(unittest.TestCase):
             self.assertEqual(len(grid), len(choreo["beats"]) * 2 - 1)
 
 
+def _make_float32_wav(path: Path, bpm: float = 120.0, n_beats: int = 32, sr: int = 44100, channels: int = 2):
+    """Write an IEEE float (format tag 3) WAV manually — the stdlib wave module cannot write one."""
+    beat_dur = 60.0 / bpm
+    n = int(round(n_beats * beat_dur * sr))
+    frames = bytearray()
+    click_len = int(0.03 * sr)
+    for i in range(n):
+        t = i / sr
+        pos = t % beat_dur
+        val = 0.7 * math.exp(-pos * 90.0) * math.sin(2 * math.pi * 900.0 * pos) if pos < click_len / sr else 0.0
+        for _ in range(channels):
+            frames += struct.pack("<f", val)
+    data = bytes(frames)
+    block_align = channels * 4
+    fmt_body = struct.pack("<HHIIHH", 3, channels, sr, sr * block_align, block_align, 32)
+    riff_size = 4 + (8 + len(fmt_body)) + (8 + len(data))
+    with open(path, "wb") as fh:
+        fh.write(b"RIFF" + struct.pack("<I", riff_size) + b"WAVE")
+        fh.write(b"fmt " + struct.pack("<I", len(fmt_body)) + fmt_body)
+        fh.write(b"data" + struct.pack("<I", len(data)) + data)
+
+
+class TestRealWorldAudioFormats(unittest.TestCase):
+    """M4/M8 regression: production-shaped audio (float WAV, 44.1 kHz stereo), not only 22.05 kHz mono."""
+
+    def test_float32_wav_44100_stereo_decodes_and_analyzes(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "float32.wav"
+            _make_float32_wav(p, bpm=120.0, n_beats=32, sr=44100, channels=2)
+            samples, sr, dur = ba.load_audio_mono(p)
+            self.assertEqual(sr, 22050)
+            self.assertAlmostEqual(dur, 16.0, delta=0.1)
+            self.assertGreater(max(samples), 0.3)
+            res = ba.analyze_audio(p)
+            self.assertAlmostEqual(res["meta"]["bpm"], 120.0, delta=1.5)
+            self.assertGreaterEqual(len(res["beats"]), 30)
+
+    def test_pcm_44100_stereo_wav_analyzes(self):
+        with tempfile.TemporaryDirectory() as td:
+            wav_p = Path(td) / "cd_stereo.wav"
+            demo_gen.generate_beat_wav(wav_p, bpm=120.0, bars=8, stereo=True, sample_rate=44100)
+            res = ba.analyze_audio(wav_p, bpm_override=120.0)
+            self.assertEqual(res["meta"]["bpm"], 120.0)
+            self.assertGreaterEqual(len(res["beats"]), 30)
+
+    def test_non_4_4_drop_cut_scaling_is_bar_aligned(self):
+        """M3 regression: in 3/4, every preset's drop cut interval must divide or multiply the 3-beat bar."""
+        beats = [
+            {"index": i, "bar": i // 3 + 1, "beat_in_bar": i % 3 + 1, "time_s": i * 0.5,
+             "frame": i * 15, "strength": 0.9, "bass_hit": True, "section": "drop"}
+            for i in range(36)
+        ]
+        drops = [{"beat_index": 0, "time_s": 0.0, "frame": 0, "bar": 1}]
+        for preset in ("subtle-doc", "kinetic-edit", "lyric-ballad", "trailer-impact"):
+            cues = ba.build_choreography_cues(beats, drops, preset_name=preset, beats_per_bar=3)
+            cut_beats = [c["frame"] // 15 for c in cues if c.get("cut") and c["action"] == "cut"]
+            for a, b in zip(cut_beats, cut_beats[1:]):
+                interval = b - a
+                self.assertTrue(3 % interval == 0 or interval % 3 == 0,
+                                f"{preset}: drop cut interval {interval} is not bar-aligned in 3/4")
+
+
+class TestRobustnessRegressions(unittest.TestCase):
+    def test_srt_numeric_lyric_lines_are_kept(self):
+        """M6 regression: a lyric line that is only digits ('1999') must not be deleted."""
+        with tempfile.TemporaryDirectory() as td:
+            srt_p = Path(td) / "lyr.srt"
+            srt_p.write_text(
+                "1\n00:00:01,000 --> 00:00:02,000\n1999\n\n"
+                "2\n00:00:03,000 --> 00:00:04,000\nParty like it's\n",
+                encoding="utf-8",
+            )
+            mode, items = syncer.load_lyrics(srt_p)
+            self.assertEqual(mode, "srt")
+            self.assertEqual([i["text"] for i in items], ["1999", "Party like it's"])
+
+    def test_sync_on_silent_track_fails_cleanly(self):
+        choreo = {"meta": {"fps": 30.0, "duration_s": 5.0}, "beats": []}
+        with self.assertRaises(ValueError):
+            syncer.snap_lyrics_to_beats(choreo, "plain", [{"text": "hello"}])
+
+    def test_cli_rejects_zero_fps_with_clear_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            wav_p = Path(td) / "demo.wav"
+            demo_gen.generate_beat_wav(wav_p, bpm=120.0, bars=4)
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "choreograph.py"), str(wav_p), "--fps", "0"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("--fps", proc.stderr)
+            self.assertNotIn("ZeroDivisionError", proc.stderr)
+            self.assertNotIn("Traceback", proc.stderr)
+
+    def test_cli_rejects_zero_max_bpm_with_clear_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            wav_p = Path(td) / "demo.wav"
+            demo_gen.generate_beat_wav(wav_p, bpm=120.0, bars=4)
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "choreograph.py"), str(wav_p), "--max-bpm", "0"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("--max-bpm", proc.stderr)
+            self.assertNotIn("Traceback", proc.stderr)
+
+    def test_edl_start_tc_shifts_events(self):
+        """F3 regression: --start-tc must shift EDL timecodes to the timeline start."""
+        with tempfile.TemporaryDirectory() as td:
+            wav_p = Path(td) / "demo.wav"
+            demo_gen.generate_beat_wav(wav_p, bpm=128.0, bars=12)
+            res = ba.analyze_audio(wav_p)
+            out_p = Path(td) / "markers.edl"
+            exp.export_edl(res, out_p, start_tc="01:00:00:00")
+            txt = out_p.read_text(encoding="utf-8")
+            self.assertIn("01:00:00:00", txt)
+            with self.assertRaises(ValueError):
+                exp.export_edl(res, out_p, start_tc="not-a-timecode")
+
+    def test_gsap_routing_and_remotion_get_active_cue(self):
+        """M1/M2 regression: zoom handler gated on action, drop also fires onCut, getActiveCue exists."""
+        with tempfile.TemporaryDirectory() as td:
+            wav_p = Path(td) / "demo.wav"
+            demo_gen.generate_beat_wav(wav_p, bpm=128.0, bars=12)
+            res = ba.analyze_audio(wav_p)
+            js_p = Path(td) / "beatTimeline.js"
+            exp.export_gsap_js(res, js_p)
+            js = js_p.read_text(encoding="utf-8")
+            self.assertIn('cue.action === "zoom_pulse" && typeof onZoomPulse === "function"', js)
+            self.assertIn('cue.action === "drop_impact" && typeof onDrop === "function"', js)
+            self.assertIn('if (cue.cut && typeof onCut === "function")', js)
+            ts_p = Path(td) / "beatMap.ts"
+            exp.export_remotion_ts(res, ts_p)
+            self.assertIn("export function getActiveCue(", ts_p.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
