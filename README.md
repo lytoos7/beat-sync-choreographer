@@ -3,7 +3,7 @@
 # 🎵 Beat-Sync Choreographer (`v1.0.2`)
 
 > **Zero-dependency local DSP audio beat, drop, and energy analyzer for video creators & code-video engines.**  
-> Turn rhythmic music tracks into frame-accurate timelines for **Remotion (`.ts`)**, **GSAP / HyperFrames (`.js`)**, **DaVinci Resolve & Premiere Pro (`.edl` / `.csv`)**, **JSON**, and **beat-snapped lyric cues**.
+> Turn rhythmic music tracks into frame-accurate timelines for **Remotion (`.ts`)**, **GSAP / HyperFrames (`.js`)**, **DaVinci Resolve (`.edl`)**, a **generic marker spreadsheet (`.csv`)**, **JSON**, and **beat-snapped lyric cues**.
 
 Packaged in the open `SKILL.md` format for **Gemini**, **Claude**, and **Muse AI**, or runnable standalone via CLI — no `librosa`, no PyTorch, no cloud audio APIs required.
 
@@ -38,6 +38,15 @@ Optional extras:
 pip install -r requirements.txt   # Optional: Pillow for `--plot` waveform chart export
 ```
 *(Optional: install `ffmpeg` on your PATH to decode `.mp3`, `.m4a`, `.mp4`, `.flac`, or `.ogg` directly.)*
+
+### Install as a Python package (optional)
+
+```bash
+pip install .            # installs the `choreograph` and `sync-lyrics` console commands
+pip install ".[plot]"    # same, plus Pillow for `--plot`
+```
+
+After `pip install .`, run `choreograph --doctor` or `choreograph track.wav --out-dir out/` from any directory, without the `skills/.../scripts/` path prefix.
 
 ### 2. Install as an Agent Skill
 Copy `skills/beat-sync-choreographer/` into your agent's skills directory. Every command in `SKILL.md` is written relative to that skill folder itself (`scripts/...`), so run them from inside the installed folder:
@@ -91,4 +100,4 @@ python3 skills/beat-sync-choreographer/scripts/sync_lyrics.py \
 
 ## Changelog & License
 
-See [CHANGELOG.md](CHANGELOG.md). Licensed under the Lytoos commercial license in [LICENSE](LICENSE) — the exported choreography, timelines, markers, and videos you create with it are fully yours to monetize.
+See [CHANGELOG.md](CHANGELOG.md). Licensed under the Lytoos commercial license in [LICENSE](LICENSE): one license covers one buyer (an individual or a single company) using the Software on that buyer's own projects, personal or commercial; redistribution and resale are prohibited. The exported choreography, timelines, markers, and videos you create with it are fully yours to monetize. Questions about licensing: contact Lytoos through the seller page where you purchased this product, or via GitHub: https://github.com/lytoos7

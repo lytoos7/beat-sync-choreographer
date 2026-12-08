@@ -1,6 +1,6 @@
 ---
 name: beat-sync-choreographer
-description: Analyzes audio tracks (.wav natively without FFmpeg; .mp3/.m4a/.mp4/.flac/.ogg via FFmpeg) using local DSP to estimate BPM (with automatic octave disambiguation for acoustic double-time tracks), track adaptive phase-locked beat frames, detect downbeats (3/4, 4/4, 6/8), gate silence cleanly, classify dynamic sections (calm, build, drop, outro, steady, silence), and export frame-accurate video choreography for Remotion (.ts), GSAP/HyperFrames (.js), DaVinci Resolve & Premiere Pro (.edl / .csv), JSON, visual beat charts (.png), and beat-snapped lyric cues. Use when syncing video cuts, lyric videos, camera zooms, or motion graphics to music beats.
+description: Analyzes audio tracks (.wav natively without FFmpeg; .mp3/.m4a/.mp4/.flac/.ogg via FFmpeg) using local DSP to estimate BPM (with automatic octave disambiguation for acoustic double-time tracks), track adaptive phase-locked beat frames, detect downbeats (3/4, 4/4, 6/8), gate silence cleanly, classify dynamic sections (calm, build, drop, outro, steady, silence), and export frame-accurate video choreography for Remotion (.ts), GSAP/HyperFrames (.js), DaVinci Resolve (.edl), a generic marker spreadsheet (.csv), JSON, visual beat charts (.png), and beat-snapped lyric cues. Use when syncing video cuts, lyric videos, camera zooms, or motion graphics to music beats.
 ---
 
 # Beat-Sync Choreographer (Local DSP Audio-to-Timeline Compiler)

@@ -2,8 +2,9 @@
 """
 choreograph.py (v1.0.2): Main CLI for Beat-Sync Choreographer.
 Analyzes audio (.wav natively; .mp3/.m4a/.mp4/.flac/.ogg via FFmpeg) and exports
-frame-accurate choreography for JSON, Remotion (.ts), GSAP (.js), CMX 3600 EDL,
-DaVinci Resolve / Premiere Pro CSV, and optional visual waveform PNG chart.
+frame-accurate choreography for JSON, Remotion (.ts), GSAP (.js), CMX 3600 EDL
+(DaVinci Resolve), a generic marker spreadsheet CSV, and an optional visual
+waveform PNG chart.
 """
 
 import argparse
@@ -21,6 +22,7 @@ try:
         export_json,
         export_remotion_ts,
         export_waveform_plot,
+        smpte_to_seconds,
     )
 except ImportError:  # installed as the `beat_sync_choreographer` package
     from .beat_analyzer import ANALYSIS_SR, analyze_audio, load_audio_mono, load_presets
@@ -31,9 +33,35 @@ except ImportError:  # installed as the `beat_sync_choreographer` package
         export_json,
         export_remotion_ts,
         export_waveform_plot,
+        smpte_to_seconds,
     )
 
 SUPPORTED_FORMATS = {"json", "remotion", "gsap", "edl", "csv"}
+
+
+def pillow_available() -> bool:
+    """Return True when Pillow is importable (checked without decoding audio)."""
+    import importlib.util
+
+    return importlib.util.find_spec("PIL") is not None
+
+
+def try_export_plot(audio_path: Path, analysis: dict, plot_path: Path) -> bool:
+    """Export the --plot chart, or warn and return False without decoding.
+
+    Pillow availability is checked BEFORE any audio decoding, so users
+    without Pillow never pay a second full decode for a chart that cannot
+    be rendered.
+    """
+    if not pillow_available():
+        print(
+            "Warning: skipped --plot chart: Pillow (`pip install Pillow`) is required for `--plot` chart export.",
+            file=sys.stderr,
+        )
+        return False
+    samples, _, _ = load_audio_mono(audio_path, target_sr=ANALYSIS_SR)
+    export_waveform_plot(samples, analysis, plot_path)
+    return True
 
 
 def run_doctor() -> dict:
@@ -70,7 +98,7 @@ def main():
     parser.add_argument("--max-bpm", type=float, default=180.0, help="Maximum BPM search bound (default: 180)")
     parser.add_argument("--bpm-override", type=float, default=None, help="Lock tempo explicitly (overrides auto BPM estimation)")
     parser.add_argument("--start-tc", default="00:00:00:00", metavar="HH:MM:SS:FF",
-                        help="Timeline start timecode added to EDL events (default: 00:00:00:00; use 01:00:00:00 for default DaVinci Resolve timelines)")
+                        help="Timeline start timecode added to EDL and CSV marker timecodes (default: 00:00:00:00; use 01:00:00:00 for default DaVinci Resolve timelines)")
     parser.add_argument("--plot", metavar="OUT_PNG", help="Export visual waveform + beats + drops chart PNG (requires Pillow)")
     parser.add_argument("--doctor", action="store_true", help="Check local dependencies (Python, Pillow, FFmpeg)")
     args = parser.parse_args()
@@ -100,6 +128,13 @@ def main():
     unknown = [f for f in req_formats if f not in SUPPORTED_FORMATS]
     if unknown:
         parser.error(f"Unsupported format(s): {unknown}. Valid: {sorted(SUPPORTED_FORMATS)}")
+
+    # Validate --start-tc up front, before analysis or writing any file, so an
+    # invalid timecode never leaves partial artifacts behind.
+    try:
+        smpte_to_seconds(args.start_tc, fps=args.fps)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     audio_path = Path(args.audio)
     t0 = time.time()
@@ -135,22 +170,18 @@ def main():
         exported.append(str(p))
     if "edl" in req_formats:
         p = out_dir / "markers.edl"
-        try:
-            export_edl(analysis, p, start_tc=args.start_tc)
-        except ValueError as exc:
-            parser.error(str(exc))
+        export_edl(analysis, p, start_tc=args.start_tc)
         exported.append(str(p))
     if "csv" in req_formats:
         p = out_dir / "markers.csv"
-        export_csv(analysis, p)
+        export_csv(analysis, p, start_tc=args.start_tc)
         exported.append(str(p))
 
     if args.plot:
         plot_p = Path(args.plot)
         try:
-            samples, _, _ = load_audio_mono(audio_path, target_sr=ANALYSIS_SR)
-            export_waveform_plot(samples, analysis, plot_p)
-            exported.append(str(plot_p))
+            if try_export_plot(audio_path, analysis, plot_p):
+                exported.append(str(plot_p))
         except (RuntimeError, ValueError, FileNotFoundError) as exc:
             print(f"Warning: skipped --plot chart: {exc}", file=sys.stderr)
 

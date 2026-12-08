@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (audit round 2)
+- **Premiere Pro Claims (`README.md`, `SKILL.md`, `pyproject.toml`, `choreograph.py`, `exporters.py`):** Removed the remaining pitch claims of Premiere Pro `.edl`/`.csv` support. Exports are now described accurately everywhere: EDL for DaVinci Resolve and a generic marker spreadsheet CSV for review/manual entry, matching the existing honest disclaimer.
+- **`--plot` Without Pillow (`choreograph.py`):** Pillow availability is checked before any audio decoding — without Pillow the chart is skipped with a warning and the audio is never decoded a second time.
+- **`--start-tc` Consistency (`exporters.py`, `choreograph.py`):** `markers.csv` now honors `--start-tc` exactly like `markers.edl`, and the timecode is validated up front, before analysis or any file output, so an invalid value leaves no partial artifacts.
+- **Fractional-FPS SMPTE (`exporters.py`):** `seconds_to_smpte` now counts frames with the exact fps (the analyzer's `round(t * fps)`), decomposing at the nominal integer rate — at 29.97 fps, 180.0s encodes frame 5395 instead of drifting 5 frames to 5400. Integer-fps output is unchanged, and `smpte_to_seconds` is its exact inverse.
+- **Plain-Text Lyric `--snap` (`sync_lyrics.py`):** Plain-text lines now step through the requested grid — bars per line on `downbeat`, beats per line on `beat`, half-beats per line on `half-beat` — instead of every mode landing on identical bar spacing. Plain-text and overlap-pushed SRT ends are clamped to the track duration and the next cue, and `snap_delta_ms` is recomputed after an overlap push.
+- **License Scope & Contact (`LICENSE`, `README.md`):** One consistent scope in both files — one license covers one buyer (an individual or a single company) using the Software on that buyer's own projects, personal or commercial; redistribution/resale prohibited — and licensing questions now point to the seller page or GitHub (https://github.com/lytoos7).
+- **Packaging Docs & CI (`README.md`, `ci.yml`, tests):** README documents `pip install .` and the `choreograph` / `sync-lyrics` console commands; CI gains a stdlib-only job (no Pillow, no FFmpeg) and the suite gains regression tests for the no-Pillow `--plot` path, fractional-FPS SMPTE, CSV `--start-tc`, plain-text snap spacing, and license/claim consistency.
+
 ### Fixed
 - **License:** Replaced the MIT license with the Lytoos commercial license (`LICENSE`, `pyproject.toml`, `README.md`); exported artifacts and videos remain fully owned by the buyer.
 - **Installed Skill Paths (`SKILL.md`):** Commands now use paths relative to the skill folder itself (`scripts/...`) with an explicit `cd` note, instead of repo-root paths that broke after installation.

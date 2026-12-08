@@ -5,7 +5,7 @@ exporters.py (v1.0.2): Export beat-sync choreography to:
 - Remotion TypeScript (`beatMap.ts`)
 - GSAP / HyperFrames JavaScript (`beatTimeline.js`)
 - CMX 3600 EDL (`markers.edl`) with SMPTE timecodes & Resolve marker comments
-- DaVinci Resolve / Premiere Pro Marker CSV (`markers.csv`)
+- Generic marker spreadsheet CSV (`markers.csv`) for review / manual marker entry
 - Visual Waveform + Beat/Drop Chart PNG (optional Pillow)
 """
 
@@ -17,16 +17,37 @@ from typing import Any
 
 
 def seconds_to_smpte(seconds: float, fps: float = 30.0) -> str:
-    """Convert seconds to non-drop-frame SMPTE timecode HH:MM:SS:FF."""
-    fps_i = max(1, int(round(fps)))
-    total_frames = max(0, int(round(seconds * fps_i)))
-    ff = total_frames % fps_i
-    total_s = total_frames // fps_i
+    """Convert seconds to non-drop-frame SMPTE timecode HH:MM:SS:FF.
+
+    The frame count uses the exact (possibly fractional) fps — the same
+    ``round(t * fps)`` the analyzer uses for cue frames — so timecodes stay
+    frame-consistent at NTSC rates (23.976 / 29.97 / 59.94). The frame
+    component cycles at the nominal integer rate (e.g. 30 for 29.97).
+    """
+    nominal_fps = max(1, int(round(fps)))
+    total_frames = max(0, int(round(seconds * fps)))
+    ff = total_frames % nominal_fps
+    total_s = total_frames // nominal_fps
     ss = total_s % 60
     total_m = total_s // 60
     mm = total_m % 60
     hh = total_m // 60
     return f"{hh:02d}:{mm:02d}:{ss:02d}:{ff:02d}"
+
+
+def smpte_frame_count(tc: str, fps: float = 30.0) -> int:
+    """Return the integer frame count encoded by an HH:MM:SS:FF timecode."""
+    parts = tc.strip().replace(";", ":").split(":")
+    if len(parts) != 4:
+        raise ValueError(f"Invalid SMPTE timecode '{tc}' (expected HH:MM:SS:FF).")
+    try:
+        hh, mm, ss, ff = (int(x) for x in parts)
+    except ValueError as exc:
+        raise ValueError(f"Invalid SMPTE timecode '{tc}' (expected HH:MM:SS:FF).") from exc
+    nominal_fps = max(1, int(round(fps)))
+    if mm >= 60 or ss >= 60 or ff >= nominal_fps or min(hh, mm, ss, ff) < 0:
+        raise ValueError(f"Invalid SMPTE timecode '{tc}' for fps={fps}.")
+    return ((hh * 60 + mm) * 60 + ss) * nominal_fps + ff
 
 
 def export_json(analysis: dict[str, Any], out_path: Path):
@@ -215,18 +236,12 @@ export function applyBeatChoreography(tl, handlers = {{}}) {{
 
 
 def smpte_to_seconds(tc: str, fps: float = 30.0) -> float:
-    """Parse an HH:MM:SS:FF SMPTE timecode string into seconds."""
-    parts = tc.strip().replace(";", ":").split(":")
-    if len(parts) != 4:
-        raise ValueError(f"Invalid SMPTE timecode '{tc}' (expected HH:MM:SS:FF).")
-    try:
-        hh, mm, ss, ff = (int(x) for x in parts)
-    except ValueError as exc:
-        raise ValueError(f"Invalid SMPTE timecode '{tc}' (expected HH:MM:SS:FF).") from exc
-    fps_i = max(1, int(round(fps)))
-    if mm >= 60 or ss >= 60 or ff >= fps_i or min(hh, mm, ss, ff) < 0:
-        raise ValueError(f"Invalid SMPTE timecode '{tc}' for fps={fps}.")
-    return hh * 3600.0 + mm * 60.0 + ss + ff / float(fps_i)
+    """Parse an HH:MM:SS:FF SMPTE timecode string into seconds.
+
+    Inverse of :func:`seconds_to_smpte`: the encoded frame count is divided
+    by the exact fps, so fractional rates round-trip frame-consistently.
+    """
+    return smpte_frame_count(tc, fps=fps) / float(fps)
 
 
 def export_edl(analysis: dict[str, Any], out_path: Path, start_tc: str = "00:00:00:00"):
@@ -260,16 +275,22 @@ def export_edl(analysis: dict[str, Any], out_path: Path, start_tc: str = "00:00:
     out_path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def export_csv(analysis: dict[str, Any], out_path: Path):
-    """Export DaVinci Resolve & Premiere Pro compatible Marker CSV."""
+def export_csv(analysis: dict[str, Any], out_path: Path, start_tc: str = "00:00:00:00"):
+    """Export a generic marker spreadsheet CSV for review / manual marker entry.
+
+    Neither DaVinci Resolve nor Premiere Pro imports CSV files as timeline
+    markers natively. `start_tc` shifts the In/Out timecodes by the timeline
+    start, exactly as in :func:`export_edl`, so both files agree.
+    """
     fps = float(analysis["meta"]["fps"])
+    tc_offset = smpte_to_seconds(start_tc, fps=fps)
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["Marker Name", "Description", "In", "Out", "Duration", "Marker Type", "Color", "Frame", "Time_s", "Intensity"])
     one_frame_tc = seconds_to_smpte(1.0 / max(1.0, fps), fps=fps)
     for cue in analysis["cues"]:
-        tc_in = seconds_to_smpte(cue["time_s"], fps=fps)
-        tc_out = seconds_to_smpte(cue["time_s"] + 1.0 / max(1.0, fps), fps=fps)
+        tc_in = seconds_to_smpte(cue["time_s"] + tc_offset, fps=fps)
+        tc_out = seconds_to_smpte(cue["time_s"] + tc_offset + 1.0 / max(1.0, fps), fps=fps)
         color = "Red" if cue["action"] == "drop_impact" else ("Yellow" if cue.get("cut") else "Blue")
         writer.writerow([
             cue["action"].upper(),

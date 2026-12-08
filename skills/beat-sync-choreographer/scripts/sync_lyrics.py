@@ -133,16 +133,21 @@ def snap_lyrics_to_beats(
                     # Same beat: give the previous cue a minimal 0.05s and push this cue after it
                     prev["end_s"] = round(prev["start_s"] + 0.05, 3)
                     cur["start_s"] = round(prev["end_s"] + 0.01, 3)
-                    cur["end_s"] = round(max(cur["end_s"], cur["start_s"] + 0.2), 3)
+                    cur["end_s"] = round(min(dur, max(cur["end_s"], cur["start_s"] + 0.2)), 3)
+                    if cur["end_s"] <= cur["start_s"]:
+                        cur["end_s"] = round(min(dur, cur["start_s"] + 0.05), 3)
                     cur["start_frame"] = int(round(cur["start_s"] * fps))
                     cur["end_frame"] = int(round(cur["end_s"] * fps))
+                    cur["snap_delta_ms"] = round((cur["start_s"] - cur["original_start_s"]) * 1000.0, 1)
+                prev["end_s"] = round(min(dur, prev["end_s"]), 3)
                 prev["end_frame"] = int(round(prev["end_s"] * fps))
     else:
-        # Plain text: place lines rhythmically on the requested snap grid.
-        # One bar spans 1 downbeat slot, `bpb` beat slots, or `2*bpb` half-beat slots.
-        bpb = max((int(b.get("beat_in_bar", 1)) for b in beats), default=4)
-        slots_per_bar = {"downbeat": 1, "beat": bpb, "half-beat": 2 * bpb}.get(snap, 1)
-        step = max(1, int(bars_per_line)) * slots_per_bar
+        # Plain text: place successive lines on successive snap-grid points.
+        # `--bars-per-line` is the step in grid points: with snap=downbeat each
+        # point is one bar (1 line per N bars), with snap=beat each point is
+        # one beat (1 line per N beats), and with snap=half-beat each point is
+        # one half-beat. The snap mode therefore changes the spacing.
+        step = max(1, int(bars_per_line))
         slots = grid[::step]
         for idx, item in enumerate(lyrics):
             if idx >= len(slots):
@@ -153,14 +158,21 @@ def snap_lyrics_to_beats(
                 )
                 break
             st_s = slots[idx]["time_s"]
-            en_s = slots[idx + 1]["time_s"] - 0.04 if idx + 1 < len(slots) else dur
+            next_s = slots[idx + 1]["time_s"] if idx + 1 < len(slots) else dur
+            # End at the next line (minus a small gap), preferring at least
+            # 0.4s, but never past the next line or the end of the track.
+            en_s = min(dur, max(st_s + 0.4, next_s - 0.04 if idx + 1 < len(slots) else dur))
+            if idx + 1 < len(slots):
+                en_s = min(en_s, next_s)
+            if en_s <= st_s:
+                en_s = min(dur, st_s + 0.05)
             synced.append({
                 "index": idx + 1,
                 "text": item["text"],
                 "start_s": round(st_s, 3),
-                "end_s": round(max(st_s + 0.4, en_s), 3),
+                "end_s": round(en_s, 3),
                 "start_frame": int(round(st_s * fps)),
-                "end_frame": int(round(max(st_s + 0.4, en_s) * fps)),
+                "end_frame": int(round(en_s * fps)),
                 "bar": slots[idx].get("bar", idx + 1),
                 "section": slots[idx].get("section", "calm"),
             })
@@ -181,7 +193,7 @@ def main():
     parser.add_argument("--lyrics", required=True, help="Path to .srt subtitle file or plain .txt lyrics")
     parser.add_argument("--snap", choices=["beat", "half-beat", "downbeat"], default="beat", help="Musical grid to snap to (default: beat)")
     parser.add_argument("--max-shift", type=float, default=0.25, help="Max allowed shift in seconds for .srt cues (default: 0.25)")
-    parser.add_argument("--bars-per-line", type=int, default=1, help="Bars per line when using plain .txt lyrics (default: 1)")
+    parser.add_argument("--bars-per-line", type=int, default=1, help="Plain .txt spacing step in snap-grid points: bars per line with --snap downbeat, beats per line with --snap beat, half-beats per line with --snap half-beat (default: 1)")
     parser.add_argument("--out", "-o", required=True, help="Output synced cues JSON path")
     parser.add_argument("--out-srt", help="Optional output snapped .srt path")
     args = parser.parse_args()

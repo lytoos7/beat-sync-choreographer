@@ -487,5 +487,156 @@ class TestRobustnessRegressions(unittest.TestCase):
             self.assertIn("export function getActiveCue(", ts_p.read_text(encoding="utf-8"))
 
 
+class TestAuditRound2Regressions(unittest.TestCase):
+    def _synthetic_choreo(self, beat_dur=0.5, n_beats=32, fps=30.0):
+        beats = [
+            {"time_s": i * beat_dur, "bar": i // 4 + 1, "beat_in_bar": i % 4 + 1,
+             "is_downbeat": i % 4 == 0, "section": "calm"}
+            for i in range(n_beats)
+        ]
+        return {"meta": {"fps": fps, "duration_s": n_beats * beat_dur}, "beats": beats}
+
+    def test_smpte_fractional_fps_matches_analyzer_frame(self):
+        """M2 regression (empirical): at 29.97 fps, t=180.0s is frame 5395
+        (round(180 * 29.97), as the analyzer computes), and the SMPTE
+        timecode must encode exactly that frame — not frame 5400 @30fps."""
+        for fps, t_s in ((29.97, 180.0), (23.976, 180.0), (59.94, 180.0), (29.97, 61.25)):
+            tc = exp.seconds_to_smpte(t_s, fps=fps)
+            self.assertEqual(exp.smpte_frame_count(tc, fps=fps), int(round(t_s * fps)),
+                             f"{tc} @ {fps} must encode frame {int(round(t_s * fps))}")
+            self.assertAlmostEqual(exp.smpte_to_seconds(tc, fps=fps), int(round(t_s * fps)) / fps, places=6)
+        self.assertEqual(exp.smpte_frame_count(exp.seconds_to_smpte(180.0, fps=29.97), fps=29.97), 5395)
+        # Integer-fps behaviour is unchanged.
+        self.assertEqual(exp.seconds_to_smpte(65.5, fps=30), "00:01:05:15")
+        self.assertEqual(exp.seconds_to_smpte(1.25, fps=24), "00:00:01:06")
+
+    def test_csv_honors_start_tc_and_in_matches_frame(self):
+        """M1 regression: markers.csv must shift with --start-tc like the EDL,
+        and (with no offset) its In timecode must encode the cue's Frame."""
+        analysis = {
+            "meta": {"fps": 29.97, "duration_s": 200.0, "source_file": "song.wav"},
+            "cues": [{"time_s": 180.0, "frame": 5395, "action": "cut", "cut": True,
+                      "note": "n", "intensity": 0.5}],
+            "version": "1.0.2",
+        }
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            plain_p, shifted_p = td_p / "plain.csv", td_p / "shifted.csv"
+            exp.export_csv(analysis, plain_p)
+            exp.export_csv(analysis, shifted_p, start_tc="01:00:00:00")
+            plain = list(csv.reader(io.StringIO(plain_p.read_text(encoding="utf-8"))))[1]
+            shifted = list(csv.reader(io.StringIO(shifted_p.read_text(encoding="utf-8"))))[1]
+            self.assertEqual(exp.smpte_frame_count(plain[2], fps=29.97), 5395)
+            self.assertTrue(shifted[2].startswith("01:"), shifted[2])
+            self.assertEqual(exp.smpte_frame_count(shifted[2], fps=29.97),
+                             5395 + exp.smpte_frame_count("01:00:00:00", fps=29.97))
+            with self.assertRaises(ValueError):
+                exp.export_csv(analysis, plain_p, start_tc="bogus")
+
+    def test_cli_invalid_start_tc_writes_no_artifacts(self):
+        """M1 regression: an invalid --start-tc fails before any file is written."""
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            wav_p = td_p / "demo.wav"
+            demo_gen.generate_beat_wav(wav_p, bpm=120.0, bars=4)
+            out_dir = td_p / "out"
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "choreograph.py"), str(wav_p),
+                 "--out-dir", str(out_dir), "--start-tc", "99:99:99:99"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertFalse(out_dir.exists() and any(out_dir.iterdir()))
+
+    def test_plot_without_pillow_skips_audio_decode(self):
+        """F4/M5 regression: without Pillow, --plot warns and returns False
+        WITHOUT decoding the audio a second time."""
+        import choreograph as cli_mod
+        with mock.patch.object(cli_mod, "pillow_available", return_value=False), \
+                mock.patch.object(cli_mod, "load_audio_mono") as decode:
+            self.assertFalse(cli_mod.try_export_plot(Path("x.wav"), {}, Path("plot.png")))
+            decode.assert_not_called()
+        with mock.patch.object(cli_mod, "pillow_available", return_value=True), \
+                mock.patch.object(cli_mod, "load_audio_mono", return_value=([0.0], 22050, 1.0)) as decode, \
+                mock.patch.object(cli_mod, "export_waveform_plot") as plot:
+            self.assertTrue(cli_mod.try_export_plot(Path("x.wav"), {}, Path("plot.png")))
+            decode.assert_called_once()
+            plot.assert_called_once()
+
+    def test_plain_text_snap_modes_change_spacing(self):
+        """M3 regression: plain-text --snap must change line placement —
+        downbeat spaces lines by bars, beat by beats, half-beat by half-beats."""
+        choreo = self._synthetic_choreo()
+        lines = [{"text": f"L{i}"} for i in range(4)]
+        starts = {}
+        for snap in ("downbeat", "beat", "half-beat"):
+            out = syncer.snap_lyrics_to_beats(choreo, "plain", lines, snap=snap, bars_per_line=1)
+            starts[snap] = [ln["start_s"] for ln in out]
+        self.assertEqual(starts["downbeat"], [0.0, 2.0, 4.0, 6.0])
+        self.assertEqual(starts["beat"], [0.0, 0.5, 1.0, 1.5])
+        self.assertEqual(starts["half-beat"], [0.0, 0.25, 0.5, 0.75])
+        self.assertNotEqual(starts["downbeat"], starts["beat"])
+        self.assertNotEqual(starts["beat"], starts["half-beat"])
+
+    def test_plain_text_ends_clamped_and_non_overlapping(self):
+        """M3 regression: plain-text ends never pass the next line or duration."""
+        choreo = self._synthetic_choreo(beat_dur=0.2, n_beats=40)
+        out = syncer.snap_lyrics_to_beats(
+            choreo, "plain", [{"text": f"L{i}"} for i in range(6)], snap="half-beat", bars_per_line=1)
+        dur = choreo["meta"]["duration_s"]
+        for i, ln in enumerate(out):
+            self.assertLessEqual(ln["end_s"], dur)
+            self.assertGreater(ln["end_s"], ln["start_s"])
+            if i + 1 < len(out):
+                self.assertLessEqual(ln["end_s"], out[i + 1]["start_s"])
+
+    def test_srt_overlap_push_clamps_end_and_updates_delta(self):
+        """M3 regression: pushing an overlapped SRT cue forward clamps its end
+        to the duration and recomputes snap_delta_ms for the new start."""
+        choreo = self._synthetic_choreo()
+        dur = choreo["meta"]["duration_s"]
+        lyrics = [
+            {"start_s": 1.0, "end_s": dur - 0.1, "text": "a"},
+            {"start_s": 1.05, "end_s": dur - 0.05, "text": "b"},
+        ]
+        out = syncer.snap_lyrics_to_beats(choreo, "srt", lyrics, snap="beat", max_shift_s=0.25)
+        pushed = out[1]
+        self.assertGreater(pushed["start_s"], out[0]["start_s"])
+        self.assertLessEqual(pushed["end_s"], dur)
+        self.assertAlmostEqual(pushed["snap_delta_ms"],
+                               round((pushed["start_s"] - pushed["original_start_s"]) * 1000.0, 1))
+
+    def test_no_premiere_pitch_claims_remain(self):
+        """F3 regression: pitch copy must not claim Premiere Pro EDL/CSV support;
+        the honest disclaimer (CSV is not natively importable) stays."""
+        banned = [
+            "Premiere Pro (`.edl`", "Premiere Pro (.edl", "Resolve/Premiere",
+            "Premiere Pro compatible", "Premiere Pro Marker CSV",
+            "DaVinci Resolve & Premiere Pro (", "DaVinci Resolve / Premiere Pro",
+        ]
+        for rel in ("README.md", "pyproject.toml",
+                    "skills/beat-sync-choreographer/SKILL.md",
+                    "skills/beat-sync-choreographer/scripts/choreograph.py",
+                    "skills/beat-sync-choreographer/scripts/exporters.py"):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            for phrase in banned:
+                self.assertNotIn(phrase, text, f"{rel} still claims: {phrase}")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Neither Resolve nor Premiere Pro imports CSV", readme)
+        self.assertIn("pip install .", readme)
+
+    def test_license_scope_and_contact_are_consistent(self):
+        """M4 regression: LICENSE and README share one per-buyer scope and a
+        real contact channel."""
+        license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for text in (license_text, readme):
+            self.assertIn("one buyer (an individual or a single company)", text)
+            self.assertIn("https://github.com/lytoos7", text)
+        self.assertNotIn("one project, personal or commercial", license_text)
+        self.assertNotIn("contact Lytoos.", license_text)
+
+
 if __name__ == "__main__":
     unittest.main()

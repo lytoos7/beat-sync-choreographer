@@ -7,6 +7,22 @@ on:
     branches: [ main, master ]
 
 jobs:
+  test-no-pillow:
+    # Stdlib-only job: Pillow and FFmpeg are deliberately NOT installed, so
+    # the zero-dependency and no-Pillow --plot paths stay covered.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Unit Tests (no Pillow, no FFmpeg)
+        run: python3 -m unittest discover -s tests -v
+
   test-and-smoke:
     runs-on: ubuntu-latest
     steps:
