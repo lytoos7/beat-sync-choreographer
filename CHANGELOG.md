@@ -5,7 +5,12 @@ All notable changes to `beat-sync-choreographer` will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-09
+
+### Fixed (audit round 3 maintenance)
+- **Misplaced JSDoc in Generated `beatMap.ts` (`exporters.py`):** In `export_remotion_ts()`, the section-label JSDoc block sat directly above `getActiveCue` while `getActiveSection` had none; each JSDoc block now sits above the function it documents in the generated module.
+- **Plain-Text Spacing Docs (`README.md`, `sync_lyrics.py`):** Descriptions of plain-text lyric placement no longer claim lines are distributed "across musical bars" — they now state the real grid behavior: one line per beat by default (`--snap beat`), per bar on `downbeat`, per half-beat on `half-beat`.
+- **Real No-Pillow CI Verification (`ci.yml`, tests):** The stdlib-only CI job now also runs the real CLI end-to-end with `--plot` in the genuinely Pillow-free environment (exit 0, Pillow warning on stderr, no PNG written, all other exports produced), and the suite gains a matching subprocess regression test that runs wherever Pillow is truly absent — the no-Pillow `--plot` path is no longer covered by mocks alone.
 
 ### Fixed (audit round 2)
 - **Premiere Pro Claims (`README.md`, `SKILL.md`, `pyproject.toml`, `choreograph.py`, `exporters.py`):** Removed the remaining pitch claims of Premiere Pro `.edl`/`.csv` support. Exports are now described accurately everywhere: EDL for DaVinci Resolve and a generic marker spreadsheet CSV for review/manual entry, matching the existing honest disclaimer.

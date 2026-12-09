@@ -1,6 +1,6 @@
 <p align="center"><img src="logo.png" alt="Beat-Sync Choreographer logo" width="220"></p>
 
-# 🎵 Beat-Sync Choreographer (`v1.0.2`)
+# 🎵 Beat-Sync Choreographer (`v1.1.0`)
 
 > **Zero-dependency local DSP audio beat, drop, and energy analyzer for video creators & code-video engines.**  
 > Turn rhythmic music tracks into frame-accurate timelines for **Remotion (`.ts`)**, **GSAP / HyperFrames (`.js`)**, **DaVinci Resolve (`.edl`)**, a **generic marker spreadsheet (`.csv`)**, **JSON**, and **beat-snapped lyric cues**.
@@ -24,7 +24,7 @@ LLMs cannot hear exact millisecond drum hits from an audio file, and syncing cut
   - `beatTimeline.js` — **GSAP / HyperFrames** ES module with `applyBeatChoreography(tl, handlers)`.
   - `markers.edl` — standard CMX 3600 EDL with SMPTE `HH:MM:SS:FF` timecodes and Resolve color tags (importable into DaVinci Resolve; use `--start-tc 01:00:00:00` to match Resolve's default timeline start).
   - `markers.csv` — marker spreadsheet for review or manual marker entry. Neither Resolve nor Premiere Pro imports CSV files as timeline markers natively.
-- **Beat-Snapped Lyric Synchronizer (`sync_lyrics.py`):** Snaps `.srt` timestamps to the nearest beat, half-beat, or downbeat — or distributes plain-text lyrics across musical bars.
+- **Beat-Snapped Lyric Synchronizer (`sync_lyrics.py`):** Snaps `.srt` timestamps to the nearest beat, half-beat, or downbeat — or places plain-text lyric lines on the snap grid (one line per beat by default; one line per bar with `--snap downbeat`).
 
 ---
 

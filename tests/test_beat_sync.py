@@ -249,7 +249,7 @@ class TestMultiFormatExportersAndCLI(unittest.TestCase):
             subprocess.run(cmd, check=True, capture_output=True, text=True)
 
             choreo = json.loads((out_dir / "choreography.json").read_text(encoding="utf-8"))
-            self.assertEqual(choreo["version"], "1.0.2")
+            self.assertEqual(choreo["version"], "1.1.0")
             self.assertGreater(len(choreo["cues"]), 15)
 
             ts_txt = (out_dir / "beatMap.ts").read_text(encoding="utf-8")
@@ -517,7 +517,7 @@ class TestAuditRound2Regressions(unittest.TestCase):
             "meta": {"fps": 29.97, "duration_s": 200.0, "source_file": "song.wav"},
             "cues": [{"time_s": 180.0, "frame": 5395, "action": "cut", "cut": True,
                       "note": "n", "intensity": 0.5}],
-            "version": "1.0.2",
+            "version": "1.1.0",
         }
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
@@ -563,6 +563,38 @@ class TestAuditRound2Regressions(unittest.TestCase):
             self.assertTrue(cli_mod.try_export_plot(Path("x.wav"), {}, Path("plot.png")))
             decode.assert_called_once()
             plot.assert_called_once()
+
+    def test_plot_without_pillow_real_subprocess(self):
+        """M5 follow-up: in an interpreter that genuinely lacks Pillow (the
+        CI `test-no-pillow` job), the real CLI subprocess must still exit 0,
+        warn about Pillow on stderr, skip the PNG, and write the other
+        exports. Skipped wherever Pillow is installed, where the mocked
+        test above covers the branch instead."""
+        import importlib.util
+
+        if importlib.util.find_spec("PIL") is not None:
+            self.skipTest("Pillow is installed here; the no-Pillow subprocess "
+                          "path is exercised by the CI test-no-pillow job")
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            wav_p = td_p / "demo.wav"
+            out_dir = td_p / "exports"
+            plot_p = td_p / "beat_map.png"
+            demo_gen.generate_beat_wav(wav_p, bpm=128.0, bars=12)
+
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "choreograph.py"),
+                 str(wav_p), "--fps", "30", "--preset", "kinetic-edit",
+                 "--out-dir", str(out_dir),
+                 "--formats", "json,remotion,gsap,edl,csv",
+                 "--plot", str(plot_p)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("Pillow", proc.stderr)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertFalse(plot_p.exists())
+            self.assertTrue((out_dir / "choreography.json").exists())
 
     def test_plain_text_snap_modes_change_spacing(self):
         """M3 regression: plain-text --snap must change line placement —

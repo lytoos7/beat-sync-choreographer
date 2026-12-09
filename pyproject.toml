@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "beat-sync-choreographer"
-version = "1.0.2"
+version = "1.1.0"
 description = "Zero-dependency local DSP audio beat, drop, and energy analyzer that compiles music tracks into frame-accurate video choreography (Remotion, GSAP, EDL for DaVinci Resolve, generic marker spreadsheet CSV, JSON)."
 readme = "README.md"
 license = { text = "Proprietary" }

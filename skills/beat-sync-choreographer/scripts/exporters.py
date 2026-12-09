@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-exporters.py (v1.0.2): Export beat-sync choreography to:
+exporters.py (v1.1.0): Export beat-sync choreography to:
 - JSON (`choreography.json`)
 - Remotion TypeScript (`beatMap.ts`)
 - GSAP / HyperFrames JavaScript (`beatTimeline.js`)
@@ -160,11 +160,6 @@ export function getDropImpact(frame: number, decayFrames = Math.max(8, Math.roun
 }}
 
 /**
- * Returns the active section label
- * ("calm" | "build" | "drop" | "outro" | "steady" | "silence") at `frame`.
- * Falls back to "calm" when no section covers the frame.
- */
-/**
  * Returns the last choreography cue scheduled at or before `frame`,
  * or null when no cue has fired yet.
  */
@@ -177,6 +172,11 @@ export function getActiveCue(frame: number): ChoreographyCue | null {{
   return active;
 }}
 
+/**
+ * Returns the active section label
+ * ("calm" | "build" | "drop" | "outro" | "steady" | "silence") at `frame`.
+ * Falls back to "calm" when no section covers the frame.
+ */
 export function getActiveSection(frame: number): string {{
   for (const s of SECTIONS) {{
     if (frame >= s.start_frame && frame <= s.end_frame) return s.label;

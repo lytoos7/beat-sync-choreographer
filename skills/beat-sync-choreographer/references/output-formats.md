@@ -1,4 +1,4 @@
-# Beat-Sync Choreographer Output Formats (`v1.0.2`)
+# Beat-Sync Choreographer Output Formats (`v1.1.0`)
 
 Running `choreograph.py` with `--formats json,remotion,gsap,edl,csv` generates:
 

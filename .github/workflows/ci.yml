@@ -23,6 +23,22 @@ jobs:
       - name: Run Unit Tests (no Pillow, no FFmpeg)
         run: python3 -m unittest discover -s tests -v
 
+      - name: Real No-Pillow --plot Subprocess Check
+        # End-to-end proof (not a mock): this job never installs Pillow, so
+        # the real CLI must warn about the missing Pillow, skip the chart,
+        # and still write every other export with exit code 0.
+        run: |
+          python3 -c "import importlib.util, sys; sys.exit(1 if importlib.util.find_spec('PIL') is not None else 0)"
+          mkdir -p out
+          python3 examples/generate_demo_beat.py --bpm 128 --bars 12 --out out/demo_128.wav
+          python3 skills/beat-sync-choreographer/scripts/choreograph.py out/demo_128.wav \
+            --fps 30 --preset kinetic-edit --out-dir out/exports \
+            --formats json,remotion,gsap,edl,csv \
+            --plot out/beat_map.png 2> out/stderr.txt
+          grep -q "Pillow" out/stderr.txt
+          test ! -f out/beat_map.png
+          test -f out/exports/choreography.json
+
   test-and-smoke:
     runs-on: ubuntu-latest
     steps:

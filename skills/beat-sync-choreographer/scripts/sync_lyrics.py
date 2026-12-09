@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-sync_lyrics.py (v1.0.2): Snap timed .srt subtitles or plain-text lyric lines to
+sync_lyrics.py (v1.1.0): Snap timed .srt subtitles or plain-text lyric lines to
 the nearest musical beat, half-beat, or bar downbeat from `choreography.json`.
 Zero external dependencies.
 """
@@ -85,7 +85,9 @@ def snap_lyrics_to_beats(
     max_shift_s: float = 0.25,
     bars_per_line: int = 1,
 ) -> list[dict[str, Any]]:
-    """Snap SRT cues within `max_shift_s` to the grid, or distribute plain lines across musical bars."""
+    """Snap SRT cues within `max_shift_s` to the grid, or distribute plain lines
+    across the snap grid (one line per grid point: beats by default, bars on
+    `downbeat`, half-beats on `half-beat`)."""
     m = choreography["meta"]
     fps = float(m["fps"])
     dur = float(m["duration_s"])
@@ -214,7 +216,7 @@ def main():
 
     out_p = Path(args.out)
     out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(json.dumps({"version": "1.0.2", "snap": args.snap, "meta": choreo["meta"], "lines": synced}, indent=2) + "\n", encoding="utf-8")
+    out_p.write_text(json.dumps({"version": "1.1.0", "snap": args.snap, "meta": choreo["meta"], "lines": synced}, indent=2) + "\n", encoding="utf-8")
 
     if args.out_srt:
         write_srt(synced, Path(args.out_srt))
