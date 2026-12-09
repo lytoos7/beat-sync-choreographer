@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-choreograph.py (v1.1.0): Main CLI for Beat-Sync Choreographer.
+choreograph.py (v1.1.1): Main CLI for Beat-Sync Choreographer.
 Analyzes audio (.wav natively; .mp3/.m4a/.mp4/.flac/.ogg via FFmpeg) and exports
 frame-accurate choreography for JSON, Remotion (.ts), GSAP (.js), CMX 3600 EDL
 (DaVinci Resolve), a generic marker spreadsheet CSV, and an optional visual
@@ -73,7 +73,7 @@ def run_doctor() -> dict:
 
     ffmpeg = shutil.which("ffmpeg")
     return {
-        "version": "1.1.0",
+        "version": "1.1.1",
         "python": sys.version.split()[0],
         "pillow": pil_ver or "missing (optional: `pip install Pillow` for `--plot` beat-map PNG)",
         "ffmpeg": ffmpeg or "missing (optional: required for .mp3/.m4a/.mp4; .wav works natively without FFmpeg)",

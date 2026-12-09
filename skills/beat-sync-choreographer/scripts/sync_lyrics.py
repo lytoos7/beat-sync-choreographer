@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-sync_lyrics.py (v1.1.0): Snap timed .srt subtitles or plain-text lyric lines to
+sync_lyrics.py (v1.1.1): Snap timed .srt subtitles or plain-text lyric lines to
 the nearest musical beat, half-beat, or bar downbeat from `choreography.json`.
 Zero external dependencies.
 """
@@ -154,7 +154,7 @@ def snap_lyrics_to_beats(
         for idx, item in enumerate(lyrics):
             if idx >= len(slots):
                 print(
-                    f"Warning: {len(lyrics) - idx} lyric line(s) did not fit the track's bars and were not placed "
+                    f"Warning: {len(lyrics) - idx} lyric line(s) did not fit the snap grid and were not placed "
                     f"(first unplaced: {item['text']!r}). Reduce --bars-per-line or split the lyrics.",
                     file=sys.stderr,
                 )
@@ -216,7 +216,7 @@ def main():
 
     out_p = Path(args.out)
     out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(json.dumps({"version": "1.1.0", "snap": args.snap, "meta": choreo["meta"], "lines": synced}, indent=2) + "\n", encoding="utf-8")
+    out_p.write_text(json.dumps({"version": "1.1.1", "snap": args.snap, "meta": choreo["meta"], "lines": synced}, indent=2) + "\n", encoding="utf-8")
 
     if args.out_srt:
         write_srt(synced, Path(args.out_srt))

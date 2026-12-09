@@ -249,7 +249,7 @@ class TestMultiFormatExportersAndCLI(unittest.TestCase):
             subprocess.run(cmd, check=True, capture_output=True, text=True)
 
             choreo = json.loads((out_dir / "choreography.json").read_text(encoding="utf-8"))
-            self.assertEqual(choreo["version"], "1.1.0")
+            self.assertEqual(choreo["version"], "1.1.1")
             self.assertGreater(len(choreo["cues"]), 15)
 
             ts_txt = (out_dir / "beatMap.ts").read_text(encoding="utf-8")
@@ -517,7 +517,7 @@ class TestAuditRound2Regressions(unittest.TestCase):
             "meta": {"fps": 29.97, "duration_s": 200.0, "source_file": "song.wav"},
             "cues": [{"time_s": 180.0, "frame": 5395, "action": "cut", "cut": True,
                       "note": "n", "intensity": 0.5}],
-            "version": "1.1.0",
+            "version": "1.1.1",
         }
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
@@ -668,6 +668,46 @@ class TestAuditRound2Regressions(unittest.TestCase):
             self.assertIn("https://github.com/lytoos7", text)
         self.assertNotIn("one project, personal or commercial", license_text)
         self.assertNotIn("contact Lytoos.", license_text)
+
+
+class TestAuditRound5Regressions(unittest.TestCase):
+    def test_remotion_jsdoc_blocks_sit_above_their_functions(self):
+        """R5 regression: in generated beatMap.ts, the cue JSDoc block must
+        sit directly above getActiveCue and the section JSDoc block directly
+        above getActiveSection (round 3 fixed a swapped placement; lock it)."""
+        with tempfile.TemporaryDirectory() as td:
+            wav_p = Path(td) / "demo.wav"
+            demo_gen.generate_beat_wav(wav_p, bpm=128.0, bars=12)
+            res = ba.analyze_audio(wav_p)
+            ts_p = Path(td) / "beatMap.ts"
+            exp.export_remotion_ts(res, ts_p)
+            lines = ts_p.read_text(encoding="utf-8").splitlines()
+
+        def jsdoc_above(func_prefix):
+            idx = next(i for i, ln in enumerate(lines) if ln.startswith(func_prefix))
+            # The doc block must end on the line directly above the function.
+            self.assertEqual(lines[idx - 1].strip(), "*/",
+                             f"no JSDoc block directly above {func_prefix}")
+            start = idx - 1
+            while not lines[start].lstrip().startswith("/**"):
+                start -= 1
+                self.assertGreaterEqual(start, 0)
+            return "\n".join(lines[start:idx])
+
+        cue_doc = jsdoc_above("export function getActiveCue(")
+        self.assertIn("choreography cue", cue_doc)
+        self.assertNotIn("section label", cue_doc)
+        section_doc = jsdoc_above("export function getActiveSection(")
+        self.assertIn("section label", section_doc)
+        self.assertNotIn("choreography cue", section_doc)
+
+    def test_choreography_presets_copies_are_byte_identical(self):
+        """R5 regression: the references/ and scripts/ copies of
+        choreography-presets.json must stay byte-identical."""
+        skill_dir = ROOT / "skills/beat-sync-choreographer"
+        ref = (skill_dir / "references/choreography-presets.json").read_bytes()
+        scr = (skill_dir / "scripts/choreography-presets.json").read_bytes()
+        self.assertEqual(ref, scr)
 
 
 if __name__ == "__main__":

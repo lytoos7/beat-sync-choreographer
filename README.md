@@ -1,6 +1,6 @@
 <p align="center"><img src="logo.png" alt="Beat-Sync Choreographer logo" width="220"></p>
 
-# 🎵 Beat-Sync Choreographer (`v1.1.0`)
+# 🎵 Beat-Sync Choreographer (`v1.1.1`)
 
 > **Zero-dependency local DSP audio beat, drop, and energy analyzer for video creators & code-video engines.**  
 > Turn rhythmic music tracks into frame-accurate timelines for **Remotion (`.ts`)**, **GSAP / HyperFrames (`.js`)**, **DaVinci Resolve (`.edl`)**, a **generic marker spreadsheet (`.csv`)**, **JSON**, and **beat-snapped lyric cues**.

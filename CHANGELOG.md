@@ -5,14 +5,23 @@ All notable changes to `beat-sync-choreographer` will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-09
+
+### Fixed
+- **Demo Lyric Comment (`examples/demo_lyrics_plain.txt`):** The header comment no longer claims plain lines are "snapped automatically to 4/4 bars" — it now describes the real snap-grid behavior: one line per beat by default, per bar only with `--snap downbeat`.
+- **Overflow Warning Wording (`sync_lyrics.py`):** The plain-text overflow warning in `snap_lyrics_to_beats()` now says lines "did not fit the snap grid" instead of "the track's bars", which was wrong for the default beat and half-beat grids.
+- **Changelog Housekeeping (`CHANGELOG.md`):** The three separate `### Fixed` subsections under [1.1.0] are consolidated into a single `### Fixed` block (entries unchanged).
+
+### Added
+- **Regression Tests (`tests/test_beat_sync.py`):** New audit round-5 tests lock the generated `beatMap.ts` JSDoc placement (cue doc directly above `getActiveCue`, section doc directly above `getActiveSection`) and assert the `references/` and `scripts/` copies of `choreography-presets.json` stay byte-identical.
+
 ## [1.1.0] - 2026-12-09
 
-### Fixed (audit round 3 maintenance)
+### Fixed
 - **Misplaced JSDoc in Generated `beatMap.ts` (`exporters.py`):** In `export_remotion_ts()`, the section-label JSDoc block sat directly above `getActiveCue` while `getActiveSection` had none; each JSDoc block now sits above the function it documents in the generated module.
 - **Plain-Text Spacing Docs (`README.md`, `sync_lyrics.py`):** Descriptions of plain-text lyric placement no longer claim lines are distributed "across musical bars" — they now state the real grid behavior: one line per beat by default (`--snap beat`), per bar on `downbeat`, per half-beat on `half-beat`.
 - **Real No-Pillow CI Verification (`ci.yml`, tests):** The stdlib-only CI job now also runs the real CLI end-to-end with `--plot` in the genuinely Pillow-free environment (exit 0, Pillow warning on stderr, no PNG written, all other exports produced), and the suite gains a matching subprocess regression test that runs wherever Pillow is truly absent — the no-Pillow `--plot` path is no longer covered by mocks alone.
 
-### Fixed (audit round 2)
 - **Premiere Pro Claims (`README.md`, `SKILL.md`, `pyproject.toml`, `choreograph.py`, `exporters.py`):** Removed the remaining pitch claims of Premiere Pro `.edl`/`.csv` support. Exports are now described accurately everywhere: EDL for DaVinci Resolve and a generic marker spreadsheet CSV for review/manual entry, matching the existing honest disclaimer.
 - **`--plot` Without Pillow (`choreograph.py`):** Pillow availability is checked before any audio decoding — without Pillow the chart is skipped with a warning and the audio is never decoded a second time.
 - **`--start-tc` Consistency (`exporters.py`, `choreograph.py`):** `markers.csv` now honors `--start-tc` exactly like `markers.edl`, and the timecode is validated up front, before analysis or any file output, so an invalid value leaves no partial artifacts.
@@ -21,7 +30,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **License Scope & Contact (`LICENSE`, `README.md`):** One consistent scope in both files — one license covers one buyer (an individual or a single company) using the Software on that buyer's own projects, personal or commercial; redistribution/resale prohibited — and licensing questions now point to the seller page or GitHub (https://github.com/lytoos7).
 - **Packaging Docs & CI (`README.md`, `ci.yml`, tests):** README documents `pip install .` and the `choreograph` / `sync-lyrics` console commands; CI gains a stdlib-only job (no Pillow, no FFmpeg) and the suite gains regression tests for the no-Pillow `--plot` path, fractional-FPS SMPTE, CSV `--start-tc`, plain-text snap spacing, and license/claim consistency.
 
-### Fixed
 - **License:** Replaced the MIT license with the Lytoos commercial license (`LICENSE`, `pyproject.toml`, `README.md`); exported artifacts and videos remain fully owned by the buyer.
 - **Installed Skill Paths (`SKILL.md`):** Commands now use paths relative to the skill folder itself (`scripts/...`) with an explicit `cd` note, instead of repo-root paths that broke after installation.
 - **EDL Start Timecode (`exporters.py`, `choreograph.py`):** New `--start-tc HH:MM:SS:FF` option shifts EDL events to match the target timeline start (e.g. Resolve's default `01:00:00:00`). Docs now state honestly that CSV files are not natively importable as timeline markers in Resolve or Premiere Pro.

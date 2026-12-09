@@ -1,4 +1,4 @@
-# Plain lyric lines — snapped automatically to 4/4 bars by sync_lyrics.py
+# Plain lyric lines — snapped automatically to the snap grid by sync_lyrics.py (one line per beat by default; per bar with --snap downbeat)
 Di awal malam lampu kota mulai menyala
 Detak perlahan naik menembus sunyi
 Semua kamera berpindah tepat di ketukan

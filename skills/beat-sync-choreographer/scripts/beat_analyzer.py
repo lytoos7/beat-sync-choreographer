@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-beat_analyzer.py (v1.1.0): Zero-dependency local DSP audio analyzer for
+beat_analyzer.py (v1.1.1): Zero-dependency local DSP audio analyzer for
 BPM estimation, octave disambiguation, adaptive phase-locked beat tracking,
 downbeat alignment (3/4, 4/4, 6/8), silence gating, dynamic-contrast sectioning,
 beat-drop detection, and camera choreography generation.
@@ -916,7 +916,7 @@ def analyze_audio(
     # Silence gate: never fabricate fake beats on silent/near-silent files!
     if envs["is_silent"]:
         return {
-            "version": "1.1.0",
+            "version": "1.1.1",
             "meta": {
                 "source_file": audio_path.name,
                 "duration_s": round(duration_s, 3),
@@ -963,7 +963,7 @@ def analyze_audio(
     cues = build_choreography_cues(beats, drops, preset_name=preset, beats_per_bar=bpb)
 
     return {
-        "version": "1.1.0",
+        "version": "1.1.1",
         "meta": {
             "source_file": audio_path.name,
             "duration_s": round(duration_s, 3),

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-exporters.py (v1.1.0): Export beat-sync choreography to:
+exporters.py (v1.1.1): Export beat-sync choreography to:
 - JSON (`choreography.json`)
 - Remotion TypeScript (`beatMap.ts`)
 - GSAP / HyperFrames JavaScript (`beatTimeline.js`)
